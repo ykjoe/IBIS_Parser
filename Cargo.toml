@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/ibis2ibstoml", "crates/ibstoml_extrator", "crates/ibstoml_schema"]
+members = ["crates/ibis2ibstoml", "crates/ibstoml_schema"]
 resolver = "3"
 
 [package]
@@ -10,7 +10,6 @@ edition = "2024"
 [dependencies]
 # local
 ibis2ibstoml = { path = "crates/ibis2ibstoml" }
-ibstoml_extrator = { path = "crates/ibstoml_extrator" }
 
 # cargo
 clap = { version = "4.5", features = ["derive"] }

@@ -1,0 +1,298 @@
+|
+[IBIS ver]       3.2
+[File name]      74ac_pml.ibs
+[File Rev]       1.0
+[Date]           June 6, 2012
+
+|==============================================================================
+[Component]      74AC161_DIP
+[Manufacturer]   Mentor Graphics Corp.
+[Package]
+|                        typ         min         max
+R_pkg                  10.000mOhm   5.000mOhm  15.000mOhm
+L_pkg                   2.000nH     1.000nH     3.000nH
+C_pkg                   0.800pF     0.400pF     1.200pF
+|
+[Pin]    signal_name  model_name    R_pin     L_pin     C_pin
+|
+1        CLR-         74ACXX:GATE   400.0m    7.0nH     1.40pF
+2        CLK          74ACXX:GATE   400.0m    4.6nH     1.09pF
+3        A            74ACXX:GATE   400.0m    3.2nH     1.09pF
+4        B            74ACXX:GATE   300.0m    2.6nH     0.72pF
+5        C            74ACXX:GATE   300.0m    2.9nH     0.72pF
+6        D            74ACXX:GATE   400.0m    4.0nH     1.09pF
+7        ENABLE_P     74ACXX:GATE   400.0m    5.6nH     1.09pF
+8        GND          GND           400.0m    8.2nH     1.40pF
+9        LOAD-        74ACXX:GATE   400.0m    8.2nH     1.40pF
+10       ENABLE_T     74ACXX:GATE   400.0m    5.6nH     1.09pF
+11       QD           74ACXX:GATE   400.0m    4.0nH     1.09pF
+12       QC           74ACXX:GATE   300.0m    2.9nH     0.72pF
+13       QB           74ACXX:GATE   300.0m    2.6nH     0.72pF
+14       QA           74ACXX:GATE   400.0m    3.2nH     1.09pF
+15       RIP_CARRY    74ACXX:GATE   400.0m    4.6nH     1.09pF
+16       VCC          POWER         400.0m    7.0nH     1.40pF
+|
+|==============================================================================
+|
+|==============================================================================
+[Component]     74AC174_DIP
+[Manufacturer]  Mentor Graphics Corp.
+[Package]
+|                        typ         min         max
+R_pkg                  10.000mOhm   5.000mOhm  15.000mOhm
+L_pkg                   2.000nH     1.000nH     3.000nH
+C_pkg                   0.800pF     0.400pF     1.200pF
+|
+[Pin]       signal_name model_name    R_pin         L_pin         C_pin
+|
+1           CLR-        74ACXX:GATE   400.0m        7.0nH         1.40pF
+2           Q1          74ACXX:GATE   400.0m        4.6nH         1.09pF
+3           D1          74ACXX:GATE   400.0m        3.2nH         1.09pF
+4           D2          74ACXX:GATE   300.0m        2.6nH         0.72pF
+5           Q2          74ACXX:GATE   300.0m        2.9nH         0.72pF
+6           D3          74ACXX:GATE   400.0m        4.0nH         1.09pF
+7           Q3          74ACXX:GATE   400.0m        5.6nH         1.09pF
+8           GND         GND           400.0m        8.2nH         1.40pF
+9           CLK         74ACXX:GATE   400.0m        8.2nH         1.40pF
+10          Q4          74ACXX:GATE   400.0m        5.6nH         1.09pF
+11          D4          74ACXX:GATE   400.0m        4.0nH         1.09pF
+12          Q5          74ACXX:GATE   300.0m        2.9nH         0.72pF
+13          D5          74ACXX:GATE   300.0m        2.6nH         0.72pF
+14          D6          74ACXX:GATE   400.0m        3.2nH         1.09pF
+15          Q6          74ACXX:GATE   400.0m        4.6nH         1.09pF
+16          VCC         POWER         400.0m        7.0nH         1.40pF
+|
+|==============================================================================
+|==============================================================================
+[Component]     74AC193_SSOP
+[Manufacturer]  Mentor Graphics Corp.
+[Package]
+|                        typ         min         max
+R_pkg                  10.000mOhm   5.000mOhm  15.000mOhm
+L_pkg                   2.000nH     1.000nH     3.000nH
+C_pkg                   0.800pF     0.400pF     1.200pF
+|
+[Pin]     signal_name   model_name    R_pin   L_pin     C_pin
+|
+1         DATA_B        74ACXX:GATE   0.0     5.07nH    0.50pF
+2         QB            74ACXX:GATE   0.0     3.94nH    0.36pF
+3         QA            74ACXX:GATE   0.0     3.43nH    0.23pF
+4         COUNT_DOWN    74ACXX:GATE   0.0     2.97nH    0.22pF
+5         COUNT_UP      74ACXX:GATE   0.0     2.97nH    0.22pF
+6         QC            74ACXX:GATE   0.0     3.43nH    0.23pF
+7         QD            74ACXX:GATE   0.0     3.94nH    0.36pF
+8         GND           GND           0.0     5.07nH    0.50pF
+9         DATA_D        74ACXX:GATE   0.0     5.07nH    0.50pF
+10        DATA_C        74ACXX:GATE   0.0     3.94nH    0.36pF
+11        LOAD          74ACXX:GATE   0.0     3.43nH    0.23pF
+12        CARRY         74ACXX:GATE   0.0     2.97nH    0.22pF      
+13        BORROW        74ACXX:GATE   0.0     2.97nH    0.22pF      
+14        CLR           74ACXX:GATE   0.0     3.43nH    0.23pF
+15        DATA_A        74ACXX:GATE   0.0     3.94nH    0.36pF
+16        VCC           POWER         0.0     5.07nH    0.50pF
+|
+|==============================================================================
+|==============================================================================
+[Component]     74AC00_DIP
+[Manufacturer]  Mentor Graphics Corp.
+[Package]
+|                        typ         min         max
+R_pkg                  10.000mOhm   5.000mOhm  15.000mOhm
+L_pkg                   2.000nH     1.000nH     3.000nH
+C_pkg                   0.800pF     0.400pF     1.200pF
+|
+[Pin]     signal_name model_name    R_pin         L_pin         C_pin
+|
+1         A1          74ACXX:GATE   400.0m        6.1nH         1.17pF
+2         B1          74ACXX:GATE   300.0m        2.9nH         1.03pF
+3         Y1          74ACXX:GATE   300.0m        2.9nH         1.03pF
+4         A2          74ACXX:GATE   300.0m        2.5nH         0.89pF
+5         B2          74ACXX:GATE   300.0m        3.6nH         1.03pF
+6         Y2          74ACXX:GATE   300.0m        5.1nH         1.23pF
+7         GND         GND           400.0m        7.3nH         1.17pF
+8         Y3          74ACXX:GATE   400.0m        7.3nH         1.17pF
+9         A3          74ACXX:GATE   300.0m        5.1nH         1.23pF
+10        B3          74ACXX:GATE   300.0m        3.6nH         1.03pF
+11        Y4          74ACXX:GATE   300.0m        2.5nH         0.89pF
+12        A4          74ACXX:GATE   300.0m        2.9nH         1.03pF
+13        B4          74ACXX:GATE   300.0m        2.9nH         1.03pF
+14        VCC         POWER         400.0m        6.1nH         1.17pF
+|
+|==============================================================================
+|==============================================================================
+[Component]     74AC02_DIP
+[Manufacturer]  Mentor Graphics Corp.
+[Package]
+|                        typ         min         max
+R_pkg                  10.000mOhm   5.000mOhm  15.000mOhm
+L_pkg                   2.000nH     1.000nH     3.000nH
+C_pkg                   0.800pF     0.400pF     1.200pF
+|
+[Pin]       signal_name model_name    R_pin         L_pin         C_pin
+|
+1           Y1          74ACXX:GATE   400.0m        6.1nH         1.17pF
+2           A1          74ACXX:GATE   300.0m        2.9nH         1.03pF
+3           B1          74ACXX:GATE   300.0m        2.9nH         1.03pF
+4           Y2          74ACXX:GATE   300.0m        2.5nH         0.89pF
+5           A2          74ACXX:GATE   300.0m        3.6nH         1.03pF
+6           B2          74ACXX:GATE   300.0m        5.1nH         1.23pF
+7           GND         GND           400.0m        7.3nH         1.17pF
+8           A3          74ACXX:GATE   400.0m        7.3nH         1.17pF
+9           B3          74ACXX:GATE   300.0m        5.1nH         1.23pF
+10          Y3          74ACXX:GATE   300.0m        3.6nH         1.03pF
+11          A4          74ACXX:GATE   300.0m        2.5nH         0.89pF
+12          B4          74ACXX:GATE   300.0m        2.9nH         1.03pF
+13          Y4          74ACXX:GATE   300.0m        2.9nH         1.03pF
+14          VCC         POWER         400.0m        6.1nH         1.17pF
+|
+|==============================================================================
+|==============================================================================
+[Component]     74AC04_DIP
+[Manufacturer]  Mentor Graphics Corp.
+[Package]
+|                        typ         min         max
+R_pkg                  10.000mOhm   5.000mOhm  15.000mOhm
+L_pkg                   2.000nH     1.000nH     3.000nH
+C_pkg                   0.800pF     0.400pF     1.200pF
+|
+[Pin]       signal_name model_name    R_pin         L_pin         C_pin
+|
+1           A1          74ACXX:GATE   400.0m        6.1nH         1.17pF
+2           Y1          74ACXX:GATE   300.0m        2.9nH         1.03pF
+3           A2          74ACXX:GATE   300.0m        2.9nH         1.03pF
+4           Y2          74ACXX:GATE   300.0m        2.5nH         0.89pF
+5           A3          74ACXX:GATE   300.0m        3.6nH         1.03pF
+6           Y3          74ACXX:GATE   300.0m        5.1nH         1.23pF
+7           GND         GND           400.0m        7.3nH         1.17pF
+8           Y4          74ACXX:GATE   400.0m        7.3nH         1.17pF
+9           A4          74ACXX:GATE   300.0m        5.1nH         1.23pF
+10          Y5          74ACXX:GATE   300.0m        3.6nH         1.03pF
+11          A5          74ACXX:GATE   300.0m        2.5nH         0.89pF
+12          Y6          74ACXX:GATE   300.0m        2.9nH         1.03pF
+13          A6          74ACXX:GATE   300.0m        2.9nH         1.03pF
+14          VCC         POWER         400.0m        6.1nH         1.17pF
+|
+|==============================================================================
+|
+[Model]         74ACXX:GATE
+Model_type      I/O
+Polarity        Non-Inverting
+Vinl  =   0.800V
+Vinh  =   2.000V
+Vmeas =   1.500V
+Cref  =  50.000pF
+Rref  =   1.000kOhm
+Vref  =   0.000V
+|                        typ         min         max
+C_comp                  5.000pF     2.500pF     7.500pF
+|
+[Voltage Range]         5.000V      4.500V      5.500V
+|
+[Pulldown]
+| Voltage       I(typ)        I(min)        I(max)
+   -5.0000V    -163.5173mA    -81.7587mA   -245.2760mA
+   -4.5000V    -162.2081mA    -81.1040mA   -243.3121mA
+   -4.0000V    -160.8634mA    -80.4317mA   -241.2951mA
+   -3.5000V    -159.5541mA    -79.7771mA   -239.3312mA
+   -3.0000V    -158.2449mA    -79.1224mA   -237.3673mA
+   -2.5000V    -156.2279mA    -78.1139mA   -234.3418mA
+   -2.0000V    -145.9306mA    -72.9653mA   -218.8960mA
+   -1.5000V    -126.7516mA    -63.3758mA   -190.1274mA
+-1000.0000mV    -97.1691mA    -48.5846mA   -145.7537mA
+ -500.0000mV    -55.5556mA    -27.7778mA    -83.3333mA
+    0.0000V    -502.7247pA   -251.3623pA   -754.0870pA
+  500.0000mV     55.5556mA     27.7778mA     83.3333mA
+ 1000.0000mV     97.1691mA     48.5846mA    145.7537mA
+    1.5000V     126.7516mA     63.3758mA    190.1274mA
+    2.0000V     145.9306mA     72.9653mA    218.8960mA
+    2.5000V     156.2279mA     78.1139mA    234.3418mA
+    3.0000V     158.2449mA     79.1224mA    237.3673mA
+    3.5000V     159.5541mA     79.7771mA    239.3312mA
+    4.0000V     160.8634mA     80.4317mA    241.2951mA
+    4.5000V     162.2081mA     81.1040mA    243.3121mA
+    5.0000V     163.5173mA     81.7587mA    245.2760mA
+   10.0000V     176.7516mA     88.3758mA    265.1274mA
+|
+[Pullup]
+| Voltage       I(typ)        I(min)        I(max)
+   -5.0000V     229.6636mA    114.8318mA    344.4954mA
+   -4.5000V     225.8919mA    112.9460mA    338.8379mA
+   -4.0000V     222.1203mA    111.0601mA    333.1804mA
+   -3.5000V     218.1957mA    109.0979mA    327.2936mA
+   -3.0000V     209.6330mA    104.8165mA    314.4495mA
+   -2.5000V     194.0877mA     97.0438mA    291.1315mA
+   -2.0000V     171.2538mA     85.6269mA    256.8807mA
+   -1.5000V     140.7747mA     70.3874mA    211.1621mA
+-1000.0000mV    102.3445mA     51.1723mA    153.5168mA
+ -500.0000mV     55.5556mA     27.7778mA     83.3333mA
+    0.0000V     362.0795pA    181.0398pA    543.1193pA
+  500.0000mV    -55.5556mA    -27.7778mA    -83.3333mA
+ 1000.0000mV   -102.3445mA    -51.1723mA   -153.5168mA
+    1.5000V    -140.7747mA    -70.3874mA   -211.1621mA
+    2.0000V    -171.2538mA    -85.6269mA   -256.8807mA
+    2.5000V    -194.0877mA    -97.0438mA   -291.1315mA
+    3.0000V    -209.6330mA   -104.8165mA   -314.4495mA
+    3.5000V    -218.1957mA   -109.0979mA   -327.2936mA
+    4.0000V    -222.1203mA   -111.0601mA   -333.1804mA
+    4.5000V    -225.8919mA   -112.9460mA   -338.8379mA
+    5.0000V    -229.6636mA   -114.8318mA   -344.4954mA
+   10.0000V    -267.5841mA   -133.7920mA   -401.3761mA
+|
+[GND Clamp]
+| Voltage       I(typ)        I(min)        I(max)
+   -5.0000V    -458.6119mA   -307.1552mA   -909.9729mA
+   -1.0084V     -29.5979mA    -20.9507mA    -53.0256mA
+ -975.4837mV    -26.5237mA    -18.8813mA    -46.9945mA
+ -956.2437mV    -24.7517mA    -17.6866mA    -43.5295mA
+ -846.7821mV    -15.1772mA    -11.1924mA    -25.0514mA
+ -813.7996mV    -12.5276mA     -9.3745mA    -20.0686mA
+ -794.5059mV    -11.0486mA     -8.3525mA    -17.3323mA
+ -780.2636mV     -9.9959mA     -7.6208mA    -15.4108mA
+ -747.2631mV     -7.7058mA     -6.0125mA    -11.3313mA
+ -740.6333mV     -7.2742mA     -5.7060mA    -10.5820mA
+ -727.9590mV     -6.4787mA     -5.1374mA     -9.2216mA
+ -707.6263mV     -5.2910mA     -4.2774mA     -7.2495mA
+ -688.3184mV     -4.2745mA     -3.5273mA     -5.6315mA
+ -683.8168mV     -4.0542mA     -3.3626mA     -5.2910mA
+ -650.8098mV     -2.6455mA     -2.2832mA     -3.2180mA
+ -631.5020mV     -1.9946mA     -1.7637mA     -2.3326mA
+ -625.8983mV     -1.8294mA     -1.6289mA     -2.1164mA
+ -592.8914mV     -1.0582mA   -979.1887uA     -1.1585mA
+ -573.5836mV   -748.0564uA   -705.4680uA   -798.9955uA
+    0.0000V       0.0000A       0.0000A       0.0000A
+    5.0000V       0.0000A       0.0000A       0.0000A
+   10.0000V       0.0000A       0.0000A       0.0000A
+|
+[POWER Clamp]
+| Voltage       I(typ)        I(min)        I(max)
+   -5.0000V     684.7367mA    458.6119mA      1.3586A
+   -1.0276V      44.3870mA     31.4195mA     79.5192mA
+ -994.7232mV     39.7760mA     28.3155mA     70.4732mA
+ -975.4837mV     37.1183mA     26.5237mA     65.2760mA
+ -866.0755mV     22.7640mA     16.7874mA     37.5736mA
+ -833.0932mV     18.7897mA     14.0605mA     30.0999mA
+ -813.7996mV     16.5713mA     12.5276mA     25.9956mA
+ -799.5676mV     14.9934mA     11.4309mA     23.1155mA
+ -766.5672mV     11.5584mA      9.0185mA     16.9963mA
+ -759.9412mV     10.9113mA      8.5589mA     15.8730mA
+ -747.2631mV      9.7177mA      7.7058mA     13.8319mA
+ -726.9341mV      7.9365mA      6.4162mA     10.8742mA
+ -707.6263mV      6.4117mA      5.2910mA      8.4472mA
+ -703.1247mV      6.0813mA      5.0439mA      7.9365mA
+ -670.1177mV      3.9683mA      3.4248mA      4.8270mA
+ -650.8098mV      2.9918mA      2.6455mA      3.4988mA
+ -645.2061mV      2.7440mA      2.4434mA      3.1746mA
+ -612.1992mV      1.5873mA      1.4688mA      1.7377mA
+ -592.8914mV      1.1221mA      1.0582mA      1.1985mA
+    0.0000V       0.0000A       0.0000A       0.0000A
+    5.0000V       0.0000A       0.0000A       0.0000A
+   10.0000V       0.0000A       0.0000A       0.0000A
+|
+[Ramp]
+|              typ                 min                 max
+dV/dt_r     2.518V/1.200ns      1.907V/2.160ns      2.938V/880.000ps    
+dV/dt_f     2.500V/1.200ns      1.841V/2.160ns      2.931V/880.000ps    
+R_load =  50.000Ohm
+|------------------- End of 74ACXX:GATE ---------------------------------------
+|
+[End]

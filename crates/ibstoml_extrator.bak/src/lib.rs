@@ -1,4 +1,6 @@
+use ibstoml_schema::{find_child, find_level};
 use toml::Table;
+use std::collections::HashMap;
 use std::path::Path;
 use std::fs;
 use std::error::Error;
@@ -7,20 +9,40 @@ pub struct IbstomlMap {
     toml_map: Table,
 }
 
+pub struct IbstomlKeyword {
+    path:           String,
+    content:        IbstomlSchemaFormat,
+    params:         HashMap<String, IbstomlParamFormat>
+}
+
+struct QuantityValue {
+    pub value: f64,
+    pub unit:  Option<String>,
+}
+
+struct IbsTable {
+    pub header: Vec<String>,
+    pub data: Vec<Vec<IbstomlParamFormat>>,
+}
+
 enum IbstomlSchemaFormat {
-    FileHeader,
-    Text,
-    Textlines,
-    Table,
-    IVTable,
-    VTTable,
+    FileHeader(String),
+    Text(String),
+    Textlines(Vec<String>),
+    Table(Vec<IbsTable>),
+    IVTable(Vec<IbsTable>),
+    VTTable(Vec<IbsTable>),
 }
 
 enum IbstomlParamFormat {
     None,
-    Text,
-    Quantity,
-    Corner
+    Text(String),
+    Quantity(QuantityValue),
+    Corner {
+        typ: QuantityValue,
+        min: Option<QuantityValue>,
+        max: Option<QuantityValue>
+    },
 }
 
 impl IbstomlMap {
@@ -129,7 +151,7 @@ impl IbstomlMap {
         Some(current_val)
     }
 
-    pub fn extract_text(&self, keyword_path: &str) -> Result<String, Box<dyn Error>> {
+    fn extract_text(&self, keyword_path: &str) -> Result<String, Box<dyn Error>> {
         let value = self.get_by_keyword_path(keyword_path)
             .ok_or_else(|| format!("Keyword path not found: {}", keyword_path))?;
         let text = value.as_str()
@@ -171,6 +193,8 @@ impl IbstomlMap {
     // # Extractors
     // 
     // ============================================================
-
+    fn extract_keyword(&self, keyword_path: &str) -> Result<IbstomlKeyword, Box<dyn Error>> {
+        todo!()
+    }
 
 }

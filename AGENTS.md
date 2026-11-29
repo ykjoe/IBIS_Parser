@@ -1,0 +1,13 @@
+# Repository Instructions
+
+- Read `ARCHITECTURE.md` before changing crate boundaries, parser stages, schema ownership, or data flow.
+- For schema queries or `.ibs.toml` loading, also consult `.github/skills/ibstoml-schema-call/SKILL.md` and `docs/ibstoml_schema_guide.md`. When interpreting `ibis_schema.toml`, consult `.github/skills/ibis-schema-toml-config/SKILL.md` as well.
+- Keep the generated content in the root `README.md` in sync with Rust crate documentation using the existing `cargo rdme` workflow; do not hand-edit generated content.
+- Treat `docs/coding_standards.md` as the required standard for Rust source and tests. During temporary edits, apply the relevant conventions without re-auditing the entire change after each small adjustment; review the complete diff against the standard before preparing a commit. If a rule conflicts with the requested behavior or established Rust requirements, explain the conflict and resolve it deliberately instead of silently ignoring the standard.
+- Treat `crates/ibstoml_schema/src/ibis_schema.toml` as the structural source of truth. Keep the `old/` compatibility API distinct from `ibs_schema` and `ibstoml_parser`; preserve it for existing callers.
+- Preserve text values and output order. Keep changes scoped to the owning layer and add or update focused tests for behavior changes.
+- Distinguish temporary edits from commit preparation. During temporary edits, follow the coding standard while writing, but do not run workspace-wide formatting or a full standards audit after every small change; run only a narrow behavior check when the change needs one. Before preparing a commit, review the complete change against `docs/coding_standards.md`, run `cargo fmt --all -- --check`, and run the relevant tests. Use `cargo test --workspace` for cross-crate changes when feasible, and Clippy when shared APIs or lint risks warrant it. If formatting fails, format only the files changed for this task and avoid unrelated user changes. Report checks that cannot be run and unrelated failures.
+- Preserve pre-existing workspace changes. Do not revert, overwrite, or clean up unrelated user work.
+- In the final response, summarize changed files and key decisions, list validation commands and results, and disclose checks that were not run or remaining risks.
+
+Use `docs/` for maintained architecture, design, and coding-standard documentation. Use `docs/plans/` only for AI-written pre-commit work notes describing the main changes and reasoning for a substantial task; do not put architecture rules or standards there.

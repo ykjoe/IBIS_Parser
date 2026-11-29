@@ -65,7 +65,7 @@ mod cache {
     use super::section::{build_section, split_section_value};
 
     /// The schema source, embedded at compile time and parsed only once per process.
-    pub(super) const SCHEMA_SOURCE: &str = include_str!("ibis_schema.toml");
+    pub(super) const SCHEMA_SOURCE: &str = include_str!("../ibis_schema.toml");
 
     /// Process-wide cache of the parsed schema.
     static SCHEMA: OnceLock<SchemaTables> = OnceLock::new();

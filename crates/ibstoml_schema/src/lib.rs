@@ -1,79 +1,59 @@
 //! The shared IBIS 7.0 structural specification (`ibstoml_schema`).
 //!
-//! This crate turns `ibis_schema.toml` into a [`SectionSpec`] tree: `[X]` vs
-//! `[[X]]` gives the **single / multiple** occurrence ([`Occurrence`]),
-//! `__schema__.format` gives **how header / params / text body are organized**
-//! ([`SectionFormat`]), `__header__.format` gives **how the text right after the
-//! keyword is organized** ([`HeaderFormat`]), and `__param__` gives the **named
-//! sub-parameters with their value types** ([`FieldSpec`] / [`ParamType`]).
+//! This crate answers two kinds of question, and keeps them apart:
 //!
-//! The crate is shared by every consumer of the IBIS structure:
+//! | Kind | Question | Module | Source |
+//! |------|----------|--------|--------|
+//! | Settings | What is a keyword / parameter *supposed* to be? | [`ibs_schema`] | `ibis_schema.toml`, embedded at compile time |
+//! | Information | What does *this* `.ibs.toml` contain? | [`ibstoml_parser`] | a `toml::Table` read from the file |
 //!
-//! | Consumer | Use |
-//! |----------|-----|
-//! | `ibis2ibstoml` | frontend keyword level resolution, backend preprocess / content_parse / validation, emitter |
-//! | `ibstoml_extrator` | interpreting the structure of an `.ibs.toml` document |
-//!
-//! # Layout
-//!
-//! | File | Responsibility |
-//! |------|----------------|
-//! | `spec.rs` | the semantics (`types`) and the syntax (`naming`) of the schema: every type, every name and every fixed value list |
-//! | `loader.rs` | `ibis_schema.toml` → cached `SectionSpec` tree (`include_str!` + `OnceLock`) |
-//! | `lookup.rs` | the query primitives consumed by the rest of the pipeline |
-//!
-//! Every IBIS structure constant and every value the schema talks about is defined
-//! here, so no frontend, backend or emitter module spells one of its own.
+//! Neither side builds a model: `ibis_schema.toml` is parsed once into a
+//! [`toml::Table`] and every query is a path walk over that table, while a document is
+//! simply read into another table and read in place. The only cross dependency is
+//! [`ibstoml_parser::typed`], which asks [`ibs_schema::ty`] for the declared type.
 //!
 //! # Examples
 //!
 //! ```rust
-//! use ibstoml_schema::{find_child, find_level, find_root, Occurrence};
+//! use ibstoml_schema::ibs_schema::{
+//!     embedded_schema, IbisKeywordFormat, IbisKwHeadFormat, IbisKwParamFormat,
+//! };
+//! use ibstoml_schema::ibstoml_parser;
 //!
-//! let component = find_root("Component").expect("Component is registered");
-//! assert_eq!(component.occurrence, Occurrence::Multiple);
+//! // Settings: what `[Component Pin]` looks like.
+//! let settings = embedded_schema();
+//! assert_eq!(settings.keyword_format("Component.Pin"), Some(IbisKeywordFormat::Table));
+//! assert_eq!(settings.header_format("Component.Pin"), Some(IbisKwHeadFormat::TableHeader));
+//! assert_eq!(settings.param_format("Component.Pin", "R_pin"), Some(IbisKwParamFormat::Quantity));
+//! assert_eq!(
+//!     settings.param_names("Component.Pin"),
+//!     Some(vec!["col0", "signal_name", "model_name", "R_pin", "L_pin", "C_pin"])
+//! );
 //!
-//! let pin = find_child(component, "Pin").expect("Component.Pin is registered");
-//! // `col0` names the leading pin-name column that the manual's header line omits.
-//! assert_eq!(pin.fields.len(), 6);
-//! assert_eq!(pin.fields[0].key, "col0");
-//!
-//! // The nesting level of a keyword is a lookup, not a field of the spec.
-//! assert_eq!(find_level("Pin"), Some(2));
+//! // Information: what one document contains.
+//! let document = ibstoml_parser::from_text(
+//!     "[Component.Pin]\npin = { header = [\"col0\"], data = [[\"1\"]] }\n",
+//! )
+//! .expect("valid TOML");
+//! assert!(ibstoml_parser::at(&document, "Component.Pin.pin").is_some());
 //! ```
+//!
+//! # The `old` module
+//!
+//! [`old`] exposes the `SectionSpec`-based compatibility API (`find_root` / `find_child` /
+//! `find_level` / `find_field` / `load_schema` / `SectionSpec` / the format enums). These
+//! names remain re-exported at the crate root for existing consumers. New code should
+//! use [`ibs_schema`] or [`ibstoml_parser`]. See `docs/ibstoml_schema_guide.md`.
 
-// =============================================================================
-// ibstoml_schema — the single loader of the IBIS 7.0 structural specification
-//                  (`ibis_schema.toml` → `SectionSpec` tree)
-//
-// This crate parses `ibis_schema.toml` (the only structural data source) once, on
-// first use, into a strongly-typed `SectionSpec` tree. It is read-only for every
-// consumer: `ibis2ibstoml` uses it to classify file-header fields and to read the
-// level of a keyword, and the backend uses it for preprocess / content_parse /
-// validation; `ibstoml_extrator` uses it to interpret `.ibs.toml` documents.
-// Changing the specification means editing the TOML only — never this code.
-//
-// Boundary conventions:
-//   - Read-only: the schema is never written back, and no semantic validation
-//     happens here;
-//   - Order-preserving: relies on the `toml` crate's `preserve_order` feature so
-//     that the declaration order of `__param__` is the field order;
-//   - Case-insensitive with `_` equivalent to a space: every lookup goes through
-//     `normalize_keyword`.
-// =============================================================================
+mod old;
 
-mod loader;
-mod lookup;
-mod spec;
+// The archived modules still address their siblings as `crate::spec` / `crate::loader`;
+// these aliases keep those paths valid without touching the archived code.
+pub(crate) use old::{loader, spec};
 
-pub use loader::SCHEMA_SOURCE;
-pub use lookup::{
-    file_header_section, find_child, find_descendant, find_field, find_level, find_root,
-    load_schema,
-};
-pub use spec::{
-    is_metadata_key, keyword_level, normalize_keyword, to_snake_key, Corner, FieldSpec,
-    HeaderFormat, Occurrence, ParamType, ParsedField, ParsedTable, ParsedValue, SectionFormat,
-    SectionSpec, CORNER_NAMES, FILE_HEADER_CONTAINER, IV_COLUMN_NAMES, TERMINATOR_KEYWORD,
-    UNMATCHED_LINES_KEY, VT_COLUMN_NAMES,
-};
+pub use old::*;
+
+pub mod ibs_schema;
+pub mod ibstoml_parser;
+
+pub use ibstoml_parser::ParamValue;
