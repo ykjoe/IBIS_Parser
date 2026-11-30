@@ -47,10 +47,10 @@ pub(crate) mod validation;
 
 // The value model lives in `schema` (it describes what the specification means);
 // it is re-exported here so the historical `backend::…` paths keep resolving.
-pub use crate::schema::{Corner, ParsedField, ParsedTable, ParsedValue};
-pub use content_parse::{content_parse, ParsedNode};
-pub use validation::{Diagnostic, Rule, Severity, ValidationReport};
+pub use crate::{Corner, ParsedField, ParsedTable, ParsedValue};
+pub use content_parse::{ParsedNode, content_parse};
 pub(crate) use validation::ValidationCollector;
+pub use validation::{Diagnostic, Rule, Severity, ValidationReport};
 
 use crate::frontend::SectionNode;
 
@@ -187,7 +187,10 @@ mod tests {
 
         assert_eq!(parsed.len(), 2);
         assert!(
-            report.errors.iter().any(|finding| finding.rule == Rule::UnknownKeyword),
+            report
+                .errors
+                .iter()
+                .any(|finding| finding.rule == Rule::UnknownKeyword),
             "pre_process finding missing: {report:?}"
         );
         assert!(

@@ -38,9 +38,8 @@
 use std::fmt::Write as _;
 
 use crate::backend::ParsedNode;
-use crate::schema::{
-    Corner, Occurrence, ParsedField, ParsedTable, ParsedValue, FILE_HEADER_CONTAINER,
-};
+use crate::schema::{FILE_HEADER_CONTAINER, Occurrence};
+use crate::{Corner, ParsedField, ParsedTable, ParsedValue};
 
 /// Renders the parsed tree as a TOML document.
 ///
@@ -60,7 +59,9 @@ use crate::schema::{
 /// assert!(document.contains("ibis_ver = \"2.1\""));
 /// ```
 pub fn serialize_parsed_tree(nodes: &[ParsedNode]) -> String {
-    let mut writer = TomlWriter { document: String::new() };
+    let mut writer = TomlWriter {
+        document: String::new(),
+    };
     writer.write_siblings(nodes, "");
     writer.document
 }
@@ -72,7 +73,7 @@ pub fn serialize_parsed_tree(nodes: &[ParsedNode]) -> String {
 /// Accumulates the rendered TOML text while walking the parsed tree.
 #[derive(Debug)]
 struct TomlWriter {
-    document: String,  // Growing TOML document, returned by `serialize_parsed_tree`.
+    document: String, // Growing TOML document, returned by `serialize_parsed_tree`.
 }
 
 impl TomlWriter {
@@ -186,8 +187,7 @@ mod text {
     /// `{ header = ["typ", "min", "max"], data = ["typ", "min", "max"] }`, which keeps
     /// the corner readable on a single line while using the same shape as any table.
     fn render_corner(corner: &Corner) -> String {
-        let header_values: Vec<String> =
-            CORNER_NAMES.iter().map(|name| name.to_string()).collect();
+        let header_values: Vec<String> = CORNER_NAMES.iter().map(|name| name.to_string()).collect();
         let header = render_string_array(&header_values);
         let row_values = [corner.0.clone(), corner.1.clone(), corner.2.clone()];
         let data = render_string_array(&row_values);
@@ -258,14 +258,10 @@ mod text {
     /// `_`/`-`, and a quoted key otherwise (`"dv/dt_r"`, `"vinh+"`).
     pub(super) fn key_segment(raw: &str) -> String {
         let is_bare = !raw.is_empty()
-            && raw
-                .chars()
-                .all(|character| character.is_ascii_alphanumeric() || character == '_' || character == '-');
-        if is_bare {
-            raw.to_string()
-        } else {
-            quote(raw)
-        }
+            && raw.chars().all(|character| {
+                character.is_ascii_alphanumeric() || character == '_' || character == '-'
+            });
+        if is_bare { raw.to_string() } else { quote(raw) }
     }
 
     /// Escapes the body of a TOML basic string (single- or multi-line).
@@ -291,7 +287,10 @@ mod tests {
 
     /// Builds a parsed field for tests.
     fn field(key: &str, value: ParsedValue) -> ParsedField {
-        ParsedField { key: key.to_string(), value }
+        ParsedField {
+            key: key.to_string(),
+            value,
+        }
     }
 
     /// Builds a parsed node for tests.
@@ -301,13 +300,21 @@ mod tests {
         fields: Vec<ParsedField>,
         children: Vec<ParsedNode>,
     ) -> ParsedNode {
-        ParsedNode { keyword: keyword.to_string(), occurrence, fields, children }
+        ParsedNode {
+            keyword: keyword.to_string(),
+            occurrence,
+            fields,
+            children,
+        }
     }
 
     /// Parses the rendered document back to make sure it is valid TOML.
     fn assert_valid_toml(document: &str) {
         let parsed = toml::from_str::<toml::Value>(document);
-        assert!(parsed.is_ok(), "rendered document is not valid TOML: {parsed:?}\n{document}");
+        assert!(
+            parsed.is_ok(),
+            "rendered document is not valid TOML: {parsed:?}\n{document}"
+        );
     }
 
     #[test]
@@ -339,7 +346,10 @@ mod tests {
 
         assert!(document.starts_with("[File_Header]\n"), "{document}");
         assert!(document.contains("ibis_ver = \"2.1\""), "{document}");
-        assert!(document.contains("notes = \"\"\"\nfirst line\nsecond line\n\"\"\""), "{document}");
+        assert!(
+            document.contains("notes = \"\"\"\nfirst line\nsecond line\n\"\"\""),
+            "{document}"
+        );
         assert_valid_toml(&document);
     }
 
@@ -355,7 +365,11 @@ mod tests {
                     Occurrence::Once,
                     vec![field(
                         "r_pkg",
-                        ParsedValue::Corner(Corner("250.0m".into(), "225.0m".into(), "275.0m".into())),
+                        ParsedValue::Corner(Corner(
+                            "250.0m".into(),
+                            "225.0m".into(),
+                            "275.0m".into(),
+                        )),
                     )],
                     Vec::new(),
                 ),
@@ -411,7 +425,11 @@ mod tests {
 
         let document = serialize_parsed_tree(&[first, second]);
 
-        assert_eq!(document.matches("[[Manufacturer]]").count(), 2, "{document}");
+        assert_eq!(
+            document.matches("[[Manufacturer]]").count(),
+            2,
+            "{document}"
+        );
         assert_valid_toml(&document);
     }
 
@@ -446,7 +464,12 @@ mod tests {
 
     #[test]
     fn test_empty_table_keeps_a_plain_header() {
-        let section = node("Node_Declarations", Occurrence::Once, Vec::new(), Vec::new());
+        let section = node(
+            "Node_Declarations",
+            Occurrence::Once,
+            Vec::new(),
+            Vec::new(),
+        );
 
         let document = serialize_parsed_tree(&[section]);
 
@@ -488,7 +511,10 @@ mod tests {
         let source = node(
             "Source",
             Occurrence::Once,
-            vec![field("source", ParsedValue::Lines(vec!["Acme Corp".into()]))],
+            vec![field(
+                "source",
+                ParsedValue::Lines(vec!["Acme Corp".into()]),
+            )],
             Vec::new(),
         );
 

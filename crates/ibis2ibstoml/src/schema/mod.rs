@@ -1,8 +1,8 @@
 //! Re-export of the shared IBIS 7.0 structural specification.
 //!
 //! The schema itself — `ibis_schema.toml` and the code that turns it into a
-//! [`SectionSpec`] tree — lives in the standalone [`ibstoml_schema`] crate, so that
-//! both `ibis2ibstoml` and `ibstoml_extrator` read the very same structure data.
+//! [`SectionSpec`] tree — lives in the standalone [`ibstoml_schema`] crate, which
+//! supplies the shared structure data to this conversion crate.
 //! This module only re-exports it, which keeps the historical
 //! `ibis2ibstoml::schema::…` / `crate::schema::…` paths working inside the
 //! conversion pipeline.
@@ -34,8 +34,7 @@
 // schema — re-export of the shared `ibstoml_schema` crate
 //
 // The IBIS structure data (`ibis_schema.toml`), its loader and its lookup
-// primitives were moved into the `ibstoml_schema` crate so that `ibis2ibstoml`
-// and `ibstoml_extrator` share one source of truth. This module keeps the public
+// primitives live in the `ibstoml_schema` crate. This module keeps the public
 // path `ibis2ibstoml::schema::…` stable for the frontend, backend and emitter.
 // =============================================================================
 

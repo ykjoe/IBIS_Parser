@@ -81,7 +81,7 @@ mod diagnostics {
     pub enum Rule {
         UnknownKeyword,         // Keyword the schema does not know; reported by `pre_process`.
         MissingRequiredKeyword, // Child a present keyword must carry, but does not.
-        InvalidFormat,          // Corner or table value that is not a quantity, or a missing header.
+        InvalidFormat, // Corner or table value that is not a quantity, or a missing header.
     }
 
     impl Rule {
@@ -117,7 +117,12 @@ mod diagnostics {
         ///
         /// Crate-private: only the backend phases construct findings.
         pub(crate) fn new(rule: Rule, scope: &str, message: String) -> Diagnostic {
-            Diagnostic { rule, severity: rule.severity(), scope: scope.to_string(), message }
+            Diagnostic {
+                rule,
+                severity: rule.severity(),
+                scope: scope.to_string(),
+                message,
+            }
         }
 
         /// Builds the finding `pre_process` reports for an unknown keyword.
@@ -135,7 +140,13 @@ mod diagnostics {
     impl fmt::Display for Diagnostic {
         /// Renders the finding as `[rule] scope: message`.
         fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-            write!(formatter, "[{}] {}: {}", self.rule.name(), self.scope, self.message)
+            write!(
+                formatter,
+                "[{}] {}: {}",
+                self.rule.name(),
+                self.scope,
+                self.message
+            )
         }
     }
 
@@ -158,7 +169,7 @@ mod diagnostics {
     /// Crate-private: it is the phases' working surface, never part of a public API.
     #[derive(Debug, Default)]
     pub(crate) struct ValidationCollector {
-        pub(crate) errors: Vec<Diagnostic>,   // Findings of severity `Error`.
+        pub(crate) errors: Vec<Diagnostic>, // Findings of severity `Error`.
         pub(crate) warnings: Vec<Diagnostic>, // Findings of severity `Warning`.
     }
 
@@ -178,7 +189,10 @@ mod diagnostics {
 
         /// Converts the collected findings into a user-facing [`ValidationReport`].
         pub(crate) fn into_report(self) -> ValidationReport {
-            ValidationReport { errors: self.errors, warnings: self.warnings }
+            ValidationReport {
+                errors: self.errors,
+                warnings: self.warnings,
+            }
         }
     }
 }
@@ -186,8 +200,8 @@ mod diagnostics {
 // Public area: the finding model is reachable at the `validation` top level (and
 // re-exported from there by `backend/mod.rs` and `lib.rs`). The collector stays
 // crate-private, for the backend phases only.
-pub use diagnostics::{Diagnostic, Rule, Severity, ValidationReport};
 pub(crate) use diagnostics::ValidationCollector;
+pub use diagnostics::{Diagnostic, Rule, Severity, ValidationReport};
 
 // =============================================================================
 // [2] Entry
@@ -247,7 +261,7 @@ fn walk(
 /// children findings — this is what keeps the rule from contradicting optional
 /// sections.
 mod valid_kw_tree {
-    use crate::schema::{normalize_keyword, SectionSpec};
+    use crate::schema::{SectionSpec, normalize_keyword};
 
     use super::{Diagnostic, ParsedNode, Rule, ValidationCollector};
 
@@ -284,7 +298,6 @@ mod valid_kw_tree {
             ));
         }
     }
-
 }
 
 // =============================================================================
@@ -300,9 +313,9 @@ mod valid_kw_tree {
 /// quantity, so a typo shows up before a simulator silently mis-reads it.
 mod valid_param {
     use crate::backend::content_parse::{
-        split_number_unit, Corner, ParsedNode, ParsedTable, ParsedValue,
+        Corner, ParsedNode, ParsedTable, ParsedValue, split_number_unit,
     };
-    use crate::schema::{find_field, HeaderFormat, ParamType, SectionFormat, SectionSpec};
+    use crate::schema::{HeaderFormat, ParamType, SectionFormat, SectionSpec, find_field};
 
     use super::{Diagnostic, Rule, ValidationCollector};
 
@@ -438,7 +451,8 @@ mod valid_param {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::schema::{Corner, Occurrence, ParsedField, ParsedTable, ParsedValue};
+    use crate::schema::Occurrence;
+    use crate::{Corner, ParsedField, ParsedTable, ParsedValue};
 
     /// Builds a parsed node from field values.
     fn parsed(keyword: &str, fields: Vec<ParsedField>, children: Vec<ParsedNode>) -> ParsedNode {
@@ -452,7 +466,10 @@ mod tests {
 
     /// Builds a text field.
     fn text_field(key: &str, value: &str) -> ParsedField {
-        ParsedField { key: key.to_string(), value: ParsedValue::Text(value.to_string()) }
+        ParsedField {
+            key: key.to_string(),
+            value: ParsedValue::Text(value.to_string()),
+        }
     }
 
     /// Builds a corner field.
@@ -476,7 +493,10 @@ mod tests {
                 .map(|row| row.into_iter().map(str::to_string).collect())
                 .collect(),
         };
-        ParsedField { key: key.to_string(), value: ParsedValue::Table(table) }
+        ParsedField {
+            key: key.to_string(),
+            value: ParsedValue::Table(table),
+        }
     }
 
     /// Runs the checks over a parsed tree.
@@ -511,7 +531,11 @@ mod tests {
             "Component",
             vec![text_field("component", "MyChip")],
             vec![
-                parsed("Manufacturer", vec![text_field("manufacturer", "STMicro")], vec![]),
+                parsed(
+                    "Manufacturer",
+                    vec![text_field("manufacturer", "STMicro")],
+                    vec![],
+                ),
                 parsed(
                     "Package",
                     vec![corner_field("r_pkg", "250.0m", "225.0m", "275.0m")],
@@ -519,7 +543,11 @@ mod tests {
                 ),
                 parsed(
                     "Pin",
-                    vec![table_field("pin", vec!["col0", "signal_name"], vec![vec!["PA0", "IO8TC"]])],
+                    vec![table_field(
+                        "pin",
+                        vec!["col0", "signal_name"],
+                        vec![vec!["PA0", "IO8TC"]],
+                    )],
                     vec![],
                 ),
             ],
@@ -544,13 +572,21 @@ mod tests {
         let missing = finding(&report, Rule::MissingRequiredKeyword);
         assert_eq!(missing.severity, Severity::Error);
         assert_eq!(missing.scope, "Component");
-        assert!(missing.message.contains("Manufacturer"), "{}", missing.message);
+        assert!(
+            missing.message.contains("Manufacturer"),
+            "{}",
+            missing.message
+        );
     }
 
     #[test]
     fn test_required_children_are_dependent_on_the_parent() {
         // The parent never appears, so its required children are free to be absent.
-        let report = inspect(vec![parsed("Model", vec![text_field("model", "IO8FT")], vec![])]);
+        let report = inspect(vec![parsed(
+            "Model",
+            vec![text_field("model", "IO8FT")],
+            vec![],
+        )]);
 
         assert!(!holds(&report, Rule::MissingRequiredKeyword), "{report:?}");
     }
@@ -560,7 +596,11 @@ mod tests {
         let component = parsed(
             "Component",
             vec![text_field("component", "MyChip")],
-            vec![parsed("Manufacturer", vec![text_field("manufacturer", "STMicro")], vec![])],
+            vec![parsed(
+                "Manufacturer",
+                vec![text_field("manufacturer", "STMicro")],
+                vec![],
+            )],
         );
         let report = inspect(vec![component]);
 
@@ -570,7 +610,11 @@ mod tests {
             .filter(|finding| finding.rule == Rule::MissingRequiredKeyword)
             .map(|finding| finding.message.as_str())
             .collect();
-        assert_eq!(messages.len(), 2, "Package and Pin are both missing: {messages:?}");
+        assert_eq!(
+            messages.len(),
+            2,
+            "Package and Pin are both missing: {messages:?}"
+        );
     }
 
     #[test]
@@ -581,7 +625,11 @@ mod tests {
             vec![],
             vec![
                 parsed("IBIS_Ver", vec![text_field("ibis_ver", "2.1")], vec![]),
-                parsed("File_Name", vec![text_field("file_name", "test.ibs")], vec![]),
+                parsed(
+                    "File_Name",
+                    vec![text_field("file_name", "test.ibs")],
+                    vec![],
+                ),
             ],
         );
         let report = inspect(vec![header]);
@@ -632,7 +680,11 @@ mod tests {
         )]);
 
         let invalid = finding(&report, Rule::InvalidFormat);
-        assert!(invalid.message.contains("no column header"), "{}", invalid.message);
+        assert!(
+            invalid.message.contains("no column header"),
+            "{}",
+            invalid.message
+        );
     }
 
     #[test]
@@ -654,7 +706,10 @@ mod tests {
     #[test]
     fn test_rule_names_and_severities_are_stable() {
         assert_eq!(Rule::UnknownKeyword.name(), "unknown_keyword");
-        assert_eq!(Rule::MissingRequiredKeyword.name(), "missing_required_keyword");
+        assert_eq!(
+            Rule::MissingRequiredKeyword.name(),
+            "missing_required_keyword"
+        );
         assert_eq!(Rule::InvalidFormat.name(), "invalid_format");
         assert_eq!(Rule::MissingRequiredKeyword.severity(), Severity::Error);
         assert_eq!(Rule::InvalidFormat.severity(), Severity::Warning);

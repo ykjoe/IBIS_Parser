@@ -7,9 +7,9 @@
 #     (for example `[Component.Pin]`, `[Model.Ramp]`);
 #   - every section carries three metadata keys describing the keyword structure:
 #
-#       __schema__ = {required = <bool>, format = "<kind>"}
+#       __schema__ = {required = <bool>, format = "<kind>", header = "<kind>"}
 #           required — whether the keyword must appear;
-#           format   — how the header / params / body text below the keyword are
+#           format   — how the params / body text below the keyword are
 #                      organized:
 #                      "file_header" a file header entry
 #                      "text"        a single record (identifier may go to header, the rest to params)
@@ -19,8 +19,7 @@
 #                      "VT-table"    V-t waveform table; fixture params parsed as usual, remaining rows
 #                                    form a table with columns fixed to Time / V(typ) / V(min) / V(max)
 #
-#       __header__ = {format = "<kind>"}
-#           how the text on the same line right after the keyword is organized:
+#           header   — how the text on the same line right after the keyword is organized:
 #                      "none"         no text after the keyword
 #                      "text"         a single text / identifier token
 #                      "textlines"    free text spanning several lines
@@ -55,48 +54,39 @@
 # File Header
 # -----------------------------------------------------------------------------
 [IBIS_Ver]
-__schema__ = {required = true, format = "file_header"}
-__header__ = {format = "text"}
+__schema__ = {required = true, format = "file_header", header = "text"}
 __param__  = "none"
 
 [Comment_Char]
-__schema__ = {required = false, format = "file_header"}
-__header__ = {format = "text"}
+__schema__ = {required = false, format = "file_header", header = "text"}
 __param__  = "none"
 
 [File_Name]
-__schema__ = {required = true, format = "file_header"}
-__header__ = {format = "text"}
+__schema__ = {required = true, format = "file_header", header = "text"}
 __param__  = "none"
 
 [File_Rev]
-__schema__ = {required = true, format = "file_header"}
-__header__ = {format = "text"}
+__schema__ = {required = true, format = "file_header", header = "text"}
 __param__  = "none"
 
 [Date]
-__schema__ = {required = false, format = "file_header"}
-__header__ = {format = "text"}
+__schema__ = {required = false, format = "file_header", header = "text"}
 __param__  = "none"
 
 [Source]
-__schema__ = {required = false, format = "file_header"}
-__header__ = {format = "textlines"}
+__schema__ = {required = false, format = "file_header", header = "textlines"}
 __param__  = "none"
 
 [Notes]
-__schema__ = {required = false, format = "file_header"}
-__header__ = {format = "textlines"}
+__schema__ = {required = false, format = "file_header", header = "textlines"}
 __param__  = "none"
 
 [Disclaimer]
-__schema__ = {required = false, format = "file_header"}
-__header__ = {format = "textlines"}
+__schema__ = {required = false, format = "file_header", header = "textlines"}
 __param__  = "none"
 
 [Copyright]
-__schema__ = {required = false, format = "file_header"}
-__header__ = {format = "text"}
+__schema__ = {required = false, format = "file_header", header = "text"}
 __param__  = "none"
 
 
@@ -104,23 +94,19 @@ __param__  = "none"
 # Component
 # -----------------------------------------------------------------------------
 [[Component]]
-__schema__ = {required = true, format = "text"}
-__header__ = {format = "text"}
+__schema__ = {required = true, format = "text", header = "text"}
 __param__  = {si_location = "text", timing_location = "text"}
 
     [Component.Manufacturer]
-    __schema__ = {required = true, format = "text"}
-    __header__ = {format = "none"}
+    __schema__ = {required = true, format = "text", header = "none"}
     __param__  = "none"
 
     [Component.Package]
-    __schema__ = {required = true, format = "text"}
-    __header__ = {format = "none"}
+    __schema__ = {required = true, format = "text", header = "none"}
     __param__  = {r_pkg = "corner", l_pkg = "corner", c_pkg = "corner"}
 
     [Component.Pin]
-    __schema__ = {required = true, format = "table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = true, format = "table", header = "table_header"}
         [Component.Pin.__param__]
         col0 = "text"
         signal_name = "text"
@@ -130,23 +116,19 @@ __param__  = {si_location = "text", timing_location = "text"}
         C_pin = "quantity"
 
     [Component.Package_Model]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "text"}
+    __schema__ = {required = false, format = "text", header = "text"}
     __param__  = "none"
 
         [Component.Package_Model.Alternate_Package_Models]
-        __schema__ = {required = false, format = "table"}
-        __header__ = {format = "none"}
+        __schema__ = {required = false, format = "table", header = "none"}
         __param__  = "none"
 
     [[Component.Interconnect_Model_Group]]
-    __schema__ = {required = false, format = "table"}
-    __header__ = {format = "text"}
+    __schema__ = {required = false, format = "table", header = "text"}
     __param__  = "none"
 
     [[Component.Pin_Mapping]]
-    __schema__ = {required = false, format = "table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "table", header = "table_header"}
 
         [Component.Pin_Mapping.__param__]
         col0 = "text"
@@ -157,8 +139,7 @@ __param__  = {si_location = "text", timing_location = "text"}
         ext_ref = "text"
 
     [[Component.Series_Pin_Mapping]]
-    __schema__ = {required = false, format = "table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "table", header = "table_header"}
 
         [Component.Series_Pin_Mapping.__param__]
         col0 = "text"
@@ -167,8 +148,7 @@ __param__  = {si_location = "text", timing_location = "text"}
         function_table_group = "text"
 
     [[Component.Diff_Pin]]
-    __schema__ = {required = false, format = "table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "table", header = "table_header"}
 
         [Component.Diff_Pin.__param__]
         col0 = "text"
@@ -179,8 +159,7 @@ __param__  = {si_location = "text", timing_location = "text"}
         tdelay_max = "quantity"
 
     [[Component.Differential_Pin_Mapping]]
-    __schema__ = {required = false, format = "table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "table", header = "table_header"}
 
         [Component.Differential_Pin_Mapping.__param__]
         inv_pin = "text"
@@ -190,33 +169,27 @@ __param__  = {si_location = "text", timing_location = "text"}
         tdelay_max = "quantity"
 
     [[Component.Bus_Label]]
-    __schema__ = {required = false, format = "table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "table", header = "table_header"}
     __param__  = {col0 = "text", signal_name = "text"}
 
     [[Component.Die_Supply_Pads]]
-    __schema__ = {required = false, format = "table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "table", header = "table_header"}
     __param__  = {col0 = "text", signal_name = "text", bus_label = "text"}
 
     [[Component.Repeater_Pin]]
-    __schema__ = {required = false, format = "table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "table", header = "table_header"}
     __param__  = {col0 = "text", tx_non_inv_pin = "text"}
 
     [[Component.Series_Switch_Groups]]
-    __schema__ = {required = false, format = "table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "table", header = "table_header"}
     __param__  = {on = "text", off = "text"}
 
     [Component.Node_Declarations]
-    __schema__ = {required = false, format = "table"}
-    __header__ = {format = "none"}
+    __schema__ = {required = false, format = "table", header = "none"}
     __param__  = "none"
 
     [[Component.Circuit_Call]]
-    __schema__ = {required = false, format = "table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "table", header = "table_header"}
 
         [Component.Circuit_Call.__param__]
         signal_pin = "text"
@@ -227,21 +200,18 @@ __param__  = {si_location = "text", timing_location = "text"}
         parameters = "text"
 
     [Component.Begin_EMI_Component]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "text"}
+    __schema__ = {required = false, format = "text", header = "text"}
     __param__  = {cpd = "quantity", c_heatsink_gnd = "quantity", c_heatsink_float = "quantity"}
 
         [[Component.Begin_EMI_Component.Pin_EMI]]
-        __schema__ = {required = false, format = "table"}
-        __header__ = {format = "table_header"}
+        __schema__ = {required = false, format = "table", header = "table_header"}
         # Manual: "Each line must contain three columns. The first column shall
         # contain the pin name." — the first column is the pin name; the header
         # row (domain_name clock_div) names only the last two columns.
         __param__  = {col0 = "text", domain_name = "text", clock_div = "text"}
 
         [[Component.Begin_EMI_Component.Pin_Domain_EMI]]
-        __schema__ = {required = false, format = "table"}
-        __header__ = {format = "table_header"}
+        __schema__ = {required = false, format = "table", header = "table_header"}
         # Manual: "The first column must contain the domain_name." — the first
         # column is the domain name; the header row (percentage) names only the
         # percentage column.
@@ -251,16 +221,14 @@ __param__  = {si_location = "text", timing_location = "text"}
 # Model Selector
 # -----------------------------------------------------------------------------
 [[Model_Selector]]
-__schema__ = {required = false, format = "table"}
-__header__ = {format = "text"}
+__schema__ = {required = false, format = "table", header = "text"}
 __param__  = "none"
 
 # -----------------------------------------------------------------------------
 # Model
 # -----------------------------------------------------------------------------
 [[Model]]
-__schema__ = {required = false, format = "text"}
-__header__ = {format = "text"}
+__schema__ = {required = false, format = "text", header = "text"}
 
     [Model.__param__]
     model_type = "text"
@@ -299,8 +267,7 @@ __header__ = {format = "text"}
     reference_supply = "text"
 
     [Model.Model_Spec]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "none"}
+    __schema__ = {required = false, format = "text", header = "none"}
 
         # The [Model Spec] parameter list and order come from the IBIS 7.0 manual;
         # all entries are corner triples (typ min max).
@@ -342,8 +309,7 @@ __header__ = {format = "text"}
         weak_v = "corner"
 
     [Model.Receiver_Thresholds]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "none"}
+    __schema__ = {required = false, format = "text", header = "none"}
 
         [Model.Receiver_Thresholds.__param__]
         vth = "quantity"
@@ -363,8 +329,7 @@ __header__ = {format = "text"}
         tdiffslew_ac = "quantity"
 
     [Model.C_Comp_Corner]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "none"}
+    __schema__ = {required = false, format = "text", header = "none"}
 
         [Model.C_Comp_Corner.__param__]
         c_comp = "corner"
@@ -374,88 +339,71 @@ __header__ = {format = "text"}
         c_comp_gnd_clamp = "corner"
 
     [Model.Temperature_Range]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "corner"}
+    __schema__ = {required = false, format = "text", header = "corner"}
     __param__  = "none"
 
     [Model.Voltage_Range]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "corner"}
+    __schema__ = {required = false, format = "text", header = "corner"}
     __param__  = "none"
 
     [Model.Pullup_Reference]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "corner"}
+    __schema__ = {required = false, format = "text", header = "corner"}
     __param__  = "none"
 
     [Model.Pulldown_Reference]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "corner"}
+    __schema__ = {required = false, format = "text", header = "corner"}
     __param__  = "none"
 
     [Model.Power_Clamp_Reference]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "corner"}
+    __schema__ = {required = false, format = "text", header = "corner"}
     __param__  = "none"
 
     [Model.GND_Clamp_Reference]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "corner"}
+    __schema__ = {required = false, format = "text", header = "corner"}
     __param__  = "none"
 
     [Model.External_Reference]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "corner"}
+    __schema__ = {required = false, format = "text", header = "corner"}
     __param__  = "none"
 
     [Model.Ramp]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "none"}
+    __schema__ = {required = false, format = "text", header = "none"}
     __param__  = {"dv/dt_r" = "corner", "dv/dt_f" = "corner", r_load = "quantity"}
 
     [Model.Pulldown]
-    __schema__ = {required = false, format = "IV-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
     __param__  = "none"
 
     [Model.Pullup]
-    __schema__ = {required = false, format = "IV-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
     __param__  = "none"
 
     [Model.GND_Clamp]
-    __schema__ = {required = false, format = "IV-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
     __param__  = "none"
 
     [Model.Power_Clamp]
-    __schema__ = {required = false, format = "IV-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
     __param__  = "none"
 
     [Model.POWER_Table]
-    __schema__ = {required = false, format = "IV-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
     __param__  = "none"
 
     [Model.GND_Table]
-    __schema__ = {required = false, format = "IV-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
     __param__  = "none"
 
     [Model.Series_Current]
-    __schema__ = {required = false, format = "IV-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
     __param__  = "none"
 
     [Model.Add_Submodel]
-    __schema__ = {required = false, format = "table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "table", header = "table_header"}
     __param__  = {submodel_name = "text", mode = "text"}
 
     [[Model.Rising_Waveform]]
-    __schema__ = {required = false, format = "VT-table"}
-    __header__ = {format = "none"}
+    __schema__ = {required = false, format = "VT-table", header = "none"}
 
         [Model.Rising_Waveform.__param__]
         r_fixture = "quantity"
@@ -469,13 +417,11 @@ __header__ = {format = "text"}
         c_dut = "quantity"
 
         [Model.Rising_Waveform.Composite_Current]
-        __schema__ = {required = false, format = "IV-table"}
-        __header__ = {format = "table_header"}
+        __schema__ = {required = false, format = "IV-table", header = "table_header"}
         __param__  = "none"
 
     [[Model.Falling_Waveform]]
-    __schema__ = {required = false, format = "VT-table"}
-    __header__ = {format = "none"}
+    __schema__ = {required = false, format = "VT-table", header = "none"}
 
         [Model.Falling_Waveform.__param__]
         r_fixture = "quantity"
@@ -489,13 +435,11 @@ __header__ = {format = "text"}
         c_dut = "quantity"
 
         [Model.Falling_Waveform.Composite_Current]
-        __schema__ = {required = false, format = "IV-table"}
-        __header__ = {format = "table_header"}
+        __schema__ = {required = false, format = "IV-table", header = "table_header"}
         __param__  = "none"
 
     [Model.External_Model]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "none"}
+    __schema__ = {required = false, format = "text", header = "none"}
 
         [Model.External_Model.__param__]
         language = "text"
@@ -507,79 +451,65 @@ __header__ = {format = "text"}
         a_to_d = "text"
 
     [Model.Algorithmic_Model]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "none"}
+    __schema__ = {required = false, format = "text", header = "none"}
     __param__  = {executable = "text", executable_rx = "text", executable_tx = "text"}
 
     [Model.Begin_EMI_Model]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "none"}
+    __schema__ = {required = false, format = "text", header = "none"}
     __param__  = {model_emi_type = "text", model_domain = "text"}
 
 # -----------------------------------------------------------------------------
 # Submodel
 # -----------------------------------------------------------------------------
 [[Submodel]]
-__schema__ = {required = false, format = "text"}
-__header__ = {format = "text"}
+__schema__ = {required = false, format = "text", header = "text"}
 __param__  = {submodel_type = "text"}
 
     [Submodel.Submodel_Spec]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "none"}
+    __schema__ = {required = false, format = "text", header = "none"}
     __param__  = {v_trigger_r = "quantity", v_trigger_f = "quantity", off_delay = "quantity"}
 
     [Submodel.Power_Pulse_Table]
-    __schema__ = {required = false, format = "IV-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
     __param__  = "none"
 
     [Submodel.GND_Pulse_Table]
-    __schema__ = {required = false, format = "IV-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
     __param__  = "none"
 
     [Submodel.Pulldown]
-    __schema__ = {required = false, format = "IV-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
     __param__  = "none"
 
     [Submodel.Pullup]
-    __schema__ = {required = false, format = "IV-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
     __param__  = "none"
 
     [Submodel.GND_Clamp]
-    __schema__ = {required = false, format = "IV-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
     __param__  = "none"
 
     [Submodel.Power_Clamp]
-    __schema__ = {required = false, format = "IV-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
     __param__  = "none"
 
     [Submodel.Ramp]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "none"}
+    __schema__ = {required = false, format = "text", header = "none"}
     __param__  = {"dv/dt_r" = "corner", "dv/dt_f" = "corner", r_load = "quantity"}
 
     [[Submodel.Rising_Waveform]]
-    __schema__ = {required = false, format = "VT-table"}
-    __header__ = {format = "none"}
+    __schema__ = {required = false, format = "VT-table", header = "none"}
     __param__  = {r_fixture = "quantity", v_fixture = "quantity"}
 
     [[Submodel.Falling_Waveform]]
-    __schema__ = {required = false, format = "VT-table"}
-    __header__ = {format = "none"}
+    __schema__ = {required = false, format = "VT-table", header = "none"}
     __param__  = {r_fixture = "quantity", v_fixture = "quantity"}
 
 # -----------------------------------------------------------------------------
 # External Circuit
 # -----------------------------------------------------------------------------
 [[External_Circuit]]
-__schema__ = {required = false, format = "text"}
-__header__ = {format = "text"}
+__schema__ = {required = false, format = "text", header = "text"}
 
     [External_Circuit.__param__]
     language = "text"
@@ -591,21 +521,18 @@ __header__ = {format = "text"}
     a_to_d = "text"
 
     [External_Circuit.Circuit_Model]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "textlines"}
+    __schema__ = {required = false, format = "text", header = "textlines"}
     __param__  = "none"
 
     [External_Circuit.Port_Map]
-    __schema__ = {required = false, format = "table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "table", header = "table_header"}
     __param__  = "none"
 
 # -----------------------------------------------------------------------------
 # Test Data
 # -----------------------------------------------------------------------------
 [[Test_Data]]
-__schema__ = {required = false, format = "text"}
-__header__ = {format = "text"}
+__schema__ = {required = false, format = "text", header = "text"}
 
     [Test_Data.__param__]
     test_data_type = "text"
@@ -614,51 +541,42 @@ __header__ = {format = "text"}
     test_load = "text"
 
     [Test_Data.Rising_Waveform_Near]
-    __schema__ = {required = false, format = "VT-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "VT-table", header = "table_header"}
     __param__  = "none"
 
     [Test_Data.Falling_Waveform_Near]
-    __schema__ = {required = false, format = "VT-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "VT-table", header = "table_header"}
     __param__  = "none"
 
     [Test_Data.Rising_Waveform_Far]
-    __schema__ = {required = false, format = "VT-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "VT-table", header = "table_header"}
     __param__  = "none"
 
     [Test_Data.Falling_Waveform_Far]
-    __schema__ = {required = false, format = "VT-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "VT-table", header = "table_header"}
     __param__  = "none"
 
     [Test_Data.Diff_Rising_Waveform_Near]
-    __schema__ = {required = false, format = "VT-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "VT-table", header = "table_header"}
     __param__  = "none"
 
     [Test_Data.Diff_Falling_Waveform_Near]
-    __schema__ = {required = false, format = "VT-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "VT-table", header = "table_header"}
     __param__  = "none"
 
     [Test_Data.Diff_Rising_Waveform_Far]
-    __schema__ = {required = false, format = "VT-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "VT-table", header = "table_header"}
     __param__  = "none"
 
     [Test_Data.Diff_Falling_Waveform_Far]
-    __schema__ = {required = false, format = "VT-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "VT-table", header = "table_header"}
     __param__  = "none"
 
 # -----------------------------------------------------------------------------
 # Test Load
 # -----------------------------------------------------------------------------
 [[Test_Load]]
-__schema__ = {required = false, format = "text"}
-__header__ = {format = "text"}
+__schema__ = {required = false, format = "text", header = "text"}
 
     [Test_Load.__param__]
     test_load_type = "text"
@@ -684,66 +602,54 @@ __header__ = {format = "text"}
     receiver_model_inv = "text"
 
     [Test_Load.Reference_Supply]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "corner"}
+    __schema__ = {required = false, format = "text", header = "corner"}
     __param__  = "none"
 
     [Test_Load.Pulldown]
-    __schema__ = {required = false, format = "IV-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
     __param__  = "none"
 
     [Test_Load.Pullup]
-    __schema__ = {required = false, format = "IV-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
     __param__  = "none"
 
     [Test_Load.GND_Clamp]
-    __schema__ = {required = false, format = "IV-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
     __param__  = "none"
 
     [Test_Load.Power_Clamp]
-    __schema__ = {required = false, format = "IV-table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
     __param__  = "none"
 
 # -----------------------------------------------------------------------------
 # Define Package Model
 # -----------------------------------------------------------------------------
 [[Define_Package_Model]]
-__schema__ = {required = false, format = "text"}
-__header__ = {format = "text"}
+__schema__ = {required = false, format = "text", header = "text"}
 __param__  = "none"
 
     [Define_Package_Model.Manufacturer]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "none"}
+    __schema__ = {required = false, format = "text", header = "none"}
     __param__  = "none"
 
     [Define_Package_Model.OEM]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "none"}
+    __schema__ = {required = false, format = "text", header = "none"}
     __param__  = "none"
 
     [Define_Package_Model.Description]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "textlines"}
+    __schema__ = {required = false, format = "text", header = "textlines"}
     __param__  = "none"
 
     [Define_Package_Model.Number_Of_Sections]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "none"}
+    __schema__ = {required = false, format = "text", header = "none"}
     __param__  = "none"
 
     [Define_Package_Model.Number_Of_Pins]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "none"}
+    __schema__ = {required = false, format = "text", header = "none"}
     __param__  = "none"
 
     [[Define_Package_Model.Pin_Numbers]]
-    __schema__ = {required = false, format = "table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "table", header = "table_header"}
 
         [Define_Package_Model.Pin_Numbers.__param__]
         col0 = "text"
@@ -755,51 +661,42 @@ __param__  = "none"
         endfork = "text"
 
     [Define_Package_Model.Merged_Pins]
-    __schema__ = {required = false, format = "table"}
-    __header__ = {format = "none"}
+    __schema__ = {required = false, format = "table", header = "none"}
     __param__  = "none"
 
     [Define_Package_Model.Model_Data]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "none"}
+    __schema__ = {required = false, format = "text", header = "none"}
     __param__  = "none"
 
         [Define_Package_Model.Model_Data.Resistance_Matrix]
-        __schema__ = {required = false, format = "table"}
-        __header__ = {format = "table_header"}
+        __schema__ = {required = false, format = "table", header = "table_header"}
         __param__  = {bandwidth = "quantity"}
 
         [Define_Package_Model.Model_Data.Inductance_Matrix]
-        __schema__ = {required = false, format = "table"}
-        __header__ = {format = "table_header"}
+        __schema__ = {required = false, format = "table", header = "table_header"}
         __param__  = {bandwidth = "quantity"}
 
         [Define_Package_Model.Model_Data.Capacitance_Matrix]
-        __schema__ = {required = false, format = "table"}
-        __header__ = {format = "table_header"}
+        __schema__ = {required = false, format = "table", header = "table_header"}
         __param__  = {bandwidth = "quantity"}
 
 # -----------------------------------------------------------------------------
 # Interconnect Model Set
 # -----------------------------------------------------------------------------
 [[Interconnect_Model_Set]]
-__schema__ = {required = false, format = "text"}
-__header__ = {format = "text"}
+__schema__ = {required = false, format = "text", header = "text"}
 __param__  = "none"
 
     [Interconnect_Model_Set.Manufacturer]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "none"}
+    __schema__ = {required = false, format = "text", header = "none"}
     __param__  = "none"
 
     [Interconnect_Model_Set.Description]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "textlines"}
+    __schema__ = {required = false, format = "text", header = "textlines"}
     __param__  = "none"
 
     [[Interconnect_Model_Set.Interconnect_Model]]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "text"}
+    __schema__ = {required = false, format = "text", header = "text"}
 
         [Interconnect_Model_Set.Interconnect_Model.__param__]
         param = "text"
@@ -809,18 +706,15 @@ __param__  = "none"
         number_of_terminals = "quantity"
 
     [Interconnect_Model_Set.Port_Map]
-    __schema__ = {required = false, format = "table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "table", header = "table_header"}
     __param__  = "none"
 
     [Interconnect_Model_Set.Manchester_Encoder]
-    __schema__ = {required = false, format = "text"}
-    __header__ = {format = "none"}
+    __schema__ = {required = false, format = "text", header = "none"}
     __param__  = "none"
 
     [[Interconnect_Model_Set.Pin_Mapping]]
-    __schema__ = {required = false, format = "table"}
-    __header__ = {format = "table_header"}
+    __schema__ = {required = false, format = "table", header = "table_header"}
 
         [Interconnect_Model_Set.Pin_Mapping.__param__]
         col0 = "text"

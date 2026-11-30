@@ -21,7 +21,7 @@ Every section describes one IBIS keyword in a particular parent scope. Use the f
 | `__schema__.required = true` | This child is required when the parent containing its declaration is present. | Missing required children produce a validation error. It does not force an absent top-level parent to appear. |
 | `__schema__.required = false` | The keyword may be omitted. | Its absence does not produce a missing-required-child error. |
 | `__schema__.format` | How the keyword body is organized. | Selects the body parser and is exposed by structural query APIs. |
-| `__header__.format` | The expected shape of text immediately after the keyword on its header line. | Describes header interpretation separately from the body parser; it can also inform shape validation. |
+| `__schema__.header` | The expected shape of text immediately after the keyword on its header line. | Describes header interpretation separately from the body parser; it can also inform shape validation. |
 | `__param__ = "none"` | No named parameters are declared. | Text not consumed as a keyword value remains available as unmatched content where applicable. |
 | `__param__ = { name = "type", ... }` | An ordered, compact declaration of named parameters. | Declared names and order guide token consumption, field typing, and query results. |
 | `[Keyword.__param__]` with `name = "type"` entries | The expanded form of the same named-parameter declaration. | Same meaning as an inline table; preserve entry order. |
@@ -43,7 +43,7 @@ Every section describes one IBIS keyword in a particular parent scope. Use the f
 | `IV-table` | I-V curve table with fixed `Voltage`, `I(typ)`, `I(min)`, and `I(max)` columns. |
 | `VT-table` | V-t waveform: fixture parameters followed by rows with fixed `Time`, `V(typ)`, `V(min)`, and `V(max)` columns. |
 
-`__header__.format` accepts exactly:
+`__schema__.header` accepts exactly:
 
 | Value | Header meaning |
 |-------|----------------|
@@ -58,7 +58,7 @@ Parameter types accept exactly `text`, `quantity`, and `corner`. An unknown spel
 ## How to read a declaration
 
 1. Locate the full dotted path. The section name and its parent identify the keyword; repeated names in different scopes are separate declarations.
-2. Read occurrence shape (`[X]` or `[[X]]`), `__schema__`, `__header__`, and `__param__` independently. They describe different axes: occurrence, body/requirement, header, and named parameter layout.
+2. Read occurrence shape (`[X]` or `[[X]]`), `__schema__`, and `__param__` independently. They describe different axes: occurrence, body/requirement/header, and named parameter layout.
 3. Check the exact accepted format and type spellings in this reference. These are closed vocabularies, not arbitrary labels.
 4. For a table, compare the header format, ordered parameter names, and any `col0` entry with the IBIS row shape. For fixed IV/VT curves, the parser owns the fixed column names.
 5. Treat the downstream effects in the tables as a guide to meaning, not a promise that every invalid input is rejected. Consult the corresponding implementation and tests for runtime edge cases.
@@ -67,7 +67,7 @@ Parameter types accept exactly `text`, `quantity`, and `corner`. An unknown spel
 
 - `required` is a parent-relative validation rule, not a general assertion that every top-level declaration exists.
 - TOML section shape declares single versus repeated occurrences; do not assume `[X]` by itself rejects duplicate input keywords.
-- `__schema__.format` selects body parsing. `__header__.format` describes the header independently; it is not a substitute for the body format.
+- `__schema__.format` selects body parsing. `__schema__.header` describes the header independently; it is not a substitute for the body format.
 - `text` and `quantity` remain textual values; the schema types do not imply numeric conversion.
 - The parameter list order is meaningful because it guides token and column mapping.
 - File-header entries marked `file_header` stay top-level in the source schema TOML. The conversion/legacy compatibility layer groups them under a virtual `File_Header` node; do not add a literal wrapper section to the TOML.

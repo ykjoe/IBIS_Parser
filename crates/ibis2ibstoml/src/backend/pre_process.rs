@@ -19,8 +19,8 @@
 
 use crate::frontend::SectionNode;
 use crate::schema::{
-    file_header_section, find_child, find_descendant, find_root, load_schema, normalize_keyword,
-    Occurrence, SectionSpec, FILE_HEADER_CONTAINER,
+    FILE_HEADER_CONTAINER, Occurrence, SectionSpec, file_header_section, find_child,
+    find_descendant, find_root, load_schema, normalize_keyword,
 };
 
 use super::{Diagnostic, ValidationCollector};
@@ -28,9 +28,9 @@ use super::{Diagnostic, ValidationCollector};
 /// One keyword annotated by the preprocess phase.
 #[derive(Debug, Clone)]
 pub struct KeywordMark {
-    pub keyword: String,                  // Canonical schema name; the raw keyword when unknown.
-    pub occurrence: Occurrence,            // Single (`[X]`) or multiple (`[[X]]`) inside its parent.
-    pub scope_path: String,               // Dotted path from the root, e.g. "Component.Pin".
+    pub keyword: String, // Canonical schema name; the raw keyword when unknown.
+    pub occurrence: Occurrence, // Single (`[X]`) or multiple (`[[X]]`) inside its parent.
+    pub scope_path: String, // Dotted path from the root, e.g. "Component.Pin".
     pub spec: Option<&'static SectionSpec>, // Schema spec of the keyword; `None` when unknown.
 }
 
@@ -45,7 +45,10 @@ pub struct KeywordMark {
 ///
 /// * `Vec<KeywordMark>` — Marks in pre-order, aligned with the AST traversal that
 ///   `content_parse` performs.
-pub fn mark_keywords(tree: &[SectionNode], collector: &mut ValidationCollector) -> Vec<KeywordMark> {
+pub fn mark_keywords(
+    tree: &[SectionNode],
+    collector: &mut ValidationCollector,
+) -> Vec<KeywordMark> {
     let mut marks: Vec<KeywordMark> = Vec::new();
     for node in tree {
         mark_node(node, None, "", &mut marks, collector);
@@ -147,7 +150,11 @@ fn mark_node(
     };
 
     if spec.is_none() {
-        let scope = if parent_scope_path.is_empty() { "(file)" } else { parent_scope_path };
+        let scope = if parent_scope_path.is_empty() {
+            "(file)"
+        } else {
+            parent_scope_path
+        };
         collector.report(Diagnostic::unknown_keyword(scope, &node.keyword));
     }
 
@@ -186,13 +193,21 @@ mod tests {
             vec!["MyChip"],
             vec![
                 section("Manufacturer", vec!["Acme"], vec![]),
-                section("Pin", vec!["signal_name model_name R_pin L_pin C_pin", "PA0 IO8TC"], vec![]),
+                section(
+                    "Pin",
+                    vec!["signal_name model_name R_pin L_pin C_pin", "PA0 IO8TC"],
+                    vec![],
+                ),
             ],
         )];
         let mut collector = ValidationCollector::new();
         let marks = mark_keywords(&tree, &mut collector);
 
-        assert!(collector.errors.is_empty(), "unexpected: {:?}", collector.errors);
+        assert!(
+            collector.errors.is_empty(),
+            "unexpected: {:?}",
+            collector.errors
+        );
         assert_eq!(marks.len(), 3);
         assert_eq!(marks[0].keyword, "Component");
         assert_eq!(marks[0].occurrence, Occurrence::Multiple);
@@ -214,7 +229,11 @@ mod tests {
         let mut collector = ValidationCollector::new();
         let marks = mark_keywords(&tree, &mut collector);
 
-        assert!(collector.errors.is_empty(), "unexpected: {:?}", collector.errors);
+        assert!(
+            collector.errors.is_empty(),
+            "unexpected: {:?}",
+            collector.errors
+        );
         assert_eq!(marks[0].keyword, "File_Header");
         assert_eq!(marks[0].occurrence, Occurrence::Once);
         assert_eq!(marks[1].keyword, "IBIS_Ver");
@@ -234,9 +253,16 @@ mod tests {
         let mut collector = ValidationCollector::new();
         let marks = mark_keywords(&tree, &mut collector);
 
-        assert!(collector.errors.is_empty(), "unexpected: {:?}", collector.errors);
+        assert!(
+            collector.errors.is_empty(),
+            "unexpected: {:?}",
+            collector.errors
+        );
         assert_eq!(marks[2].keyword, "Resistance_Matrix");
-        assert_eq!(marks[2].scope_path, "Define_Package_Model.Resistance_Matrix");
+        assert_eq!(
+            marks[2].scope_path,
+            "Define_Package_Model.Resistance_Matrix"
+        );
     }
 
     #[test]
@@ -248,7 +274,10 @@ mod tests {
         assert_eq!(marks.len(), 1);
         assert!(marks[0].spec.is_none());
 
-        let first_error = collector.errors.first().expect("an unknown-keyword finding");
+        let first_error = collector
+            .errors
+            .first()
+            .expect("an unknown-keyword finding");
         assert_eq!(first_error.rule, Rule::UnknownKeyword);
         assert!(first_error.message.contains("Mystery Section"));
     }

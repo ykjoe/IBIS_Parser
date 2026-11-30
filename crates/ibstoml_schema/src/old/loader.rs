@@ -58,8 +58,8 @@ mod cache {
     use std::sync::OnceLock;
 
     use crate::spec::{
-        FieldSpec, HeaderFormat, Occurrence, ParamType, SectionFormat, SectionSpec,
-        FILE_HEADER_CONTAINER,
+        FILE_HEADER_CONTAINER, FieldSpec, HeaderFormat, Occurrence, ParamType, SectionFormat,
+        SectionSpec,
     };
 
     use super::section::{build_section, split_section_value};
@@ -73,8 +73,8 @@ mod cache {
     /// The parsed schema: top-level sections plus the virtual file header container.
     #[derive(Debug, Clone, PartialEq)]
     pub(super) struct SchemaTables {
-        pub(super) sections: Vec<SectionSpec>,   // Top-level keywords, excluding file header entries.
-        pub(super) file_header: SectionSpec,     // Virtual `[File_Header]` container grouping those entries.
+        pub(super) sections: Vec<SectionSpec>, // Top-level keywords, excluding file header entries.
+        pub(super) file_header: SectionSpec, // Virtual `[File_Header]` container grouping those entries.
     }
 
     /// Returns the cached schema, parsing it on first use.
@@ -124,14 +124,17 @@ mod cache {
             children: header_sections,
         };
 
-        SchemaTables { sections, file_header }
+        SchemaTables {
+            sections,
+            file_header,
+        }
     }
 }
 
 /// Section reading — turn one TOML table into one [`SectionSpec`].
 mod section {
     use crate::spec::{
-        is_metadata_key, FieldSpec, HeaderFormat, Occurrence, SectionFormat, SectionSpec,
+        FieldSpec, HeaderFormat, Occurrence, SectionFormat, SectionSpec, is_metadata_key,
     };
 
     use super::decode::{parse_header_format, parse_param_type, parse_section_format};
@@ -210,20 +213,20 @@ mod section {
         (required, parse_section_format(section, format_raw))
     }
 
-    /// Reads `__header__.format`.
+    /// Reads `__schema__.header`.
     ///
     /// Takes a section `name` and its `table`; returns the parsed [`HeaderFormat`].
     fn read_header_metadata(section: &str, table: &toml::Table) -> HeaderFormat {
-        let metadata_entry = table.get("__header__");
+        let metadata_entry = table.get("__schema__");
         let metadata = metadata_entry.and_then(toml::Value::as_table);
         let metadata = metadata.unwrap_or_else(|| {
-            panic!("ibis_schema.toml: section `{section}` has no `__header__` table");
+            panic!("ibis_schema.toml: section `{section}` has no `__schema__` table");
         });
 
-        let format_entry = metadata.get("format");
+        let format_entry = metadata.get("header");
         let format_raw = format_entry.and_then(toml::Value::as_str);
         let format_raw = format_raw.unwrap_or_else(|| {
-            panic!("ibis_schema.toml: section `{section}` has no `__header__.format`");
+            panic!("ibis_schema.toml: section `{section}` has no `__schema__.header`");
         });
 
         parse_header_format(section, format_raw)

@@ -57,7 +57,9 @@ assert_eq!(format, Some(ibstoml_schema::ibs_schema::IbisKeywordFormat::Text));
 
 Common structural queries:
 
-- Raw declarations: `value(path)`, `keyword(path)`, `content()`.
+- Raw declarations: `value(path)`, `keyword_table(path)`, `content()`.
+- Strict path validation: `keyword(path)` returns the validated keyword path; `param(path)` returns the validated `__param__` TOML path.
+- Separate candidate lookup: `keyword_candidates(candidate)`, `param_candidates(candidate)`, `keyword_param_candidates(keyword, param)`.
 - Formats: `keyword_format(path)`, `header_format(path)`, `param_format(path, param)`.
 - Constraints: `is_required(path)`, `is_multiple_keyword(path)`.
 - Declaration order and hierarchy: `param_table(path)`, `param_names(path)`, `child_keywords(path)`, `keyword_level(path)`.

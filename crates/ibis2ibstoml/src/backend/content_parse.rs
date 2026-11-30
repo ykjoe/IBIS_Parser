@@ -68,20 +68,21 @@
 
 use crate::frontend::SectionNode;
 use crate::schema::{
-    find_field, normalize_keyword, Occurrence, ParamType, SectionFormat, SectionSpec,
+    Occurrence, ParamType, SectionFormat, SectionSpec, find_field, normalize_keyword,
 };
 
 // The value model lives in `schema` — it says what the specification means — and is
 // re-exported here so the parsing code below, and the historical
 // `backend::content_parse::…` paths, keep resolving.
-pub(crate) use crate::schema::{
-    Corner, IV_COLUMN_NAMES, ParsedField, ParsedTable, ParsedValue, VT_COLUMN_NAMES,
-};
+pub(crate) use crate::schema::{IV_COLUMN_NAMES, VT_COLUMN_NAMES};
+pub(crate) use crate::{Corner, ParsedField, ParsedTable, ParsedValue};
 
-use super::pre_process::{resolve_spec, KeywordMark};
+use super::pre_process::{KeywordMark, resolve_spec};
 
 use helper::{collect_content_lines, split_field_line};
-use parse_format::{parse_file_header_body, parse_table_body, parse_text_body, parse_vt_table_body};
+use parse_format::{
+    parse_file_header_body, parse_table_body, parse_text_body, parse_vt_table_body,
+};
 use parse_value::parse_param_value;
 
 // Re-exported for the validation phase, which reads the same table cells to check
@@ -95,9 +96,9 @@ pub(crate) use parse_value::split_number_unit;
 /// One parsed keyword node — the AST node with its content turned into fields.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParsedNode {
-    pub keyword: String,           // Canonical schema name; the raw keyword when unknown.
-    pub occurrence: Occurrence,    // Single (`[X]`) or multiple (`[[X]]`) inside its parent.
-    pub fields: Vec<ParsedField>,  // Keyword's own value (if any), then its named params.
+    pub keyword: String, // Canonical schema name; the raw keyword when unknown.
+    pub occurrence: Occurrence, // Single (`[X]`) or multiple (`[[X]]`) inside its parent.
+    pub fields: Vec<ParsedField>, // Keyword's own value (if any), then its named params.
     pub children: Vec<ParsedNode>, // Child sections in source order.
 }
 
@@ -116,10 +117,10 @@ impl ParsedNode {
 
 /// One node of the traversal, with everything its parsing needs.
 struct NodeParser<'a> {
-    node: &'a SectionNode,                     // AST node whose content is being read.
+    node: &'a SectionNode, // AST node whose content is being read.
     parent_spec: Option<&'static SectionSpec>, // Schema scope of the parent, used for lookup.
-    marks: &'a [KeywordMark],                  // Preprocess marks, in the shared pre-order.
-    cursor: &'a mut usize,                     // Position in `marks`; advances in pre-order.
+    marks: &'a [KeywordMark], // Preprocess marks, in the shared pre-order.
+    cursor: &'a mut usize, // Position in `marks`; advances in pre-order.
 }
 
 impl<'a> NodeParser<'a> {
@@ -130,7 +131,12 @@ impl<'a> NodeParser<'a> {
         marks: &'a [KeywordMark],
         cursor: &'a mut usize,
     ) -> NodeParser<'a> {
-        NodeParser { node, parent_spec, marks, cursor }
+        NodeParser {
+            node,
+            parent_spec,
+            marks,
+            cursor,
+        }
     }
 
     /// Parses the node: resolve its spec, read its body, then recurse into children.
@@ -146,7 +152,8 @@ impl<'a> NodeParser<'a> {
         let spec = match matching_mark {
             Some(mark) => {
                 *self.cursor += 1;
-                mark.spec.or_else(|| resolve_spec(&self.node.keyword, self.parent_spec))
+                mark.spec
+                    .or_else(|| resolve_spec(&self.node.keyword, self.parent_spec))
             }
             None => resolve_spec(&self.node.keyword, self.parent_spec),
         };
@@ -159,7 +166,10 @@ impl<'a> NodeParser<'a> {
                 SectionFormat::FileHeader => parse_file_header_body(section, &lines),
                 SectionFormat::Text => parse_text_body(section, &lines),
                 SectionFormat::TextLines => {
-                    vec![ParsedField::self_value(section, ParsedValue::Lines(lines))]
+                    vec![ParsedField::self_value(
+                        crate::schema::to_snake_key(&section.name).as_str(),
+                        ParsedValue::Lines(lines),
+                    )]
                 }
                 SectionFormat::Table | SectionFormat::IvTable => parse_table_body(section, &lines),
                 SectionFormat::VtTable => parse_vt_table_body(section, &lines),
@@ -181,7 +191,12 @@ impl<'a> NodeParser<'a> {
             None => (self.node.keyword.clone(), Occurrence::Once),
         };
 
-        ParsedNode { keyword, occurrence, fields, children }
+        ParsedNode {
+            keyword,
+            occurrence,
+            fields,
+            children,
+        }
     }
 }
 
@@ -203,7 +218,11 @@ struct ParamCollector<'spec> {
 impl<'spec> ParamCollector<'spec> {
     /// Creates a collector for the declared params of one section.
     fn new(spec: &'spec SectionSpec) -> ParamCollector<'spec> {
-        ParamCollector { spec, param_fields: Vec::new(), unmatched_lines: Vec::new() }
+        ParamCollector {
+            spec,
+            param_fields: Vec::new(),
+            unmatched_lines: Vec::new(),
+        }
     }
 
     /// Feeds one content line to the collector.
@@ -231,7 +250,10 @@ impl<'spec> ParamCollector<'spec> {
             ParamType::Corner => 3.min(tokens.len()),
         };
         let leftover = tokens[consumed..].join(" ");
-        self.param_fields.push(ParsedField { key: field_spec.key.clone(), value });
+        self.param_fields.push(ParsedField {
+            key: field_spec.key.clone(),
+            value,
+        });
         if !leftover.is_empty() {
             self.unmatched_lines.push(leftover);
         }
@@ -279,7 +301,7 @@ pub fn content_parse(tree: &[SectionNode], marks: &[KeywordMark]) -> Vec<ParsedN
 /// bookkeeping through [`ParamCollector`]; the table-shaped ones go through
 /// [`helper`].
 mod parse_format {
-    use crate::schema::{find_field, HeaderFormat, SectionSpec};
+    use crate::schema::{HeaderFormat, SectionSpec, find_field};
 
     use super::{ParamCollector, ParsedField, ParsedTable, ParsedValue, VT_COLUMN_NAMES};
 
@@ -296,7 +318,10 @@ mod parse_format {
     pub(super) fn parse_file_header_body(spec: &SectionSpec, lines: &[String]) -> Vec<ParsedField> {
         // A multi-line entry (`[Notes] …`) keeps its lines verbatim.
         if spec.header_format == HeaderFormat::TextLines {
-            return vec![ParsedField::self_value(spec, ParsedValue::Lines(lines.to_vec()))];
+            return vec![ParsedField::self_value(
+                crate::schema::to_snake_key(&spec.name).as_str(),
+                ParsedValue::Lines(lines.to_vec()),
+            )];
         }
 
         let (header_text, data_lines) = split_header_line(lines);
@@ -308,7 +333,10 @@ mod parse_format {
         }
 
         let mut fields: Vec<ParsedField> = Vec::new();
-        fields.push(ParsedField::self_value(spec, ParsedValue::Text(header.to_string())));
+        fields.push(ParsedField::self_value(
+            crate::schema::to_snake_key(&spec.name).as_str(),
+            ParsedValue::Text(header.to_string()),
+        ));
         if !data_lines.is_empty() {
             fields.push(ParsedField::unmatched(data_lines.to_vec()));
         }
@@ -350,7 +378,10 @@ mod parse_format {
             } else {
                 ParsedValue::Text(header.to_string())
             };
-            fields.push(ParsedField::self_value(spec, own_value));
+            fields.push(ParsedField::self_value(
+                crate::schema::to_snake_key(&spec.name).as_str(),
+                own_value,
+            ));
         }
 
         fields.extend(param_fields);
@@ -380,7 +411,10 @@ mod parse_format {
             if let Some(header) = keyword_text
                 && !header.is_empty()
             {
-                fields.push(ParsedField::self_value(spec, ParsedValue::Text(header.to_string())));
+                fields.push(ParsedField::self_value(
+                    crate::schema::to_snake_key(&spec.name).as_str(),
+                    ParsedValue::Text(header.to_string()),
+                ));
             }
             if !body_lines.is_empty() {
                 fields.push(ParsedField::unmatched(body_lines.to_vec()));
@@ -390,8 +424,14 @@ mod parse_format {
 
         let (header_names, data_lines) = resolve_table_header_and_rows(spec, lines);
         let data: Vec<Vec<String>> = data_lines.iter().map(|line| split_tokens(line)).collect();
-        let table = ParsedTable { header: header_names, data };
-        vec![ParsedField::self_value(spec, ParsedValue::Table(table))]
+        let table = ParsedTable {
+            header: header_names,
+            data,
+        };
+        vec![ParsedField::self_value(
+            crate::schema::to_snake_key(&spec.name).as_str(),
+            ParsedValue::Table(table),
+        )]
     }
 
     /// `format = "VT-table"` — fixture params followed by waveform rows.
@@ -413,15 +453,20 @@ mod parse_format {
         let (mut fields, waveform_rows) = collector.into_parts();
         if !waveform_rows.is_empty() {
             let table = ParsedTable {
-                header: VT_COLUMN_NAMES.iter().map(|name| name.to_string()).collect(),
+                header: VT_COLUMN_NAMES
+                    .iter()
+                    .map(|name| name.to_string())
+                    .collect(),
                 data: waveform_rows.iter().map(|row| split_tokens(row)).collect(),
             };
-            fields.push(ParsedField::self_value(spec, ParsedValue::Table(table)));
+            fields.push(ParsedField::self_value(
+                crate::schema::to_snake_key(&spec.name).as_str(),
+                ParsedValue::Table(table),
+            ));
         }
         fields
     }
 }
-
 
 // =============================================================================
 // [6] Value Reading
@@ -507,7 +552,9 @@ mod parse_value {
         let suffix = &trimmed[index..];
         let is_unit = suffix.is_empty()
             || (suffix.len() <= 4
-                && suffix.chars().all(|character| character.is_ascii_alphabetic()));
+                && suffix
+                    .chars()
+                    .all(|character| character.is_ascii_alphabetic()));
         if !is_unit {
             return None;
         }
@@ -616,10 +663,10 @@ mod parse_value {
 /// traversal code free of string surgery.
 mod helper {
     use crate::frontend::SectionNode;
-    use crate::schema::{find_field, HeaderFormat, SectionFormat, SectionSpec};
+    use crate::schema::{HeaderFormat, SectionFormat, SectionSpec, find_field};
 
-    use super::parse_value::is_quantity_token;
     use super::IV_COLUMN_NAMES;
+    use super::parse_value::is_quantity_token;
 
     // -------------------------- line & token iteration --------------------------
 
@@ -652,7 +699,10 @@ mod helper {
     pub(super) fn split_field_line(line: &str) -> Option<(String, Vec<String>)> {
         let mut tokens = split_tokens(line).into_iter();
         let first_token = tokens.next()?;
-        let key = first_token.trim_end_matches('=').trim_matches('"').to_string();
+        let key = first_token
+            .trim_end_matches('=')
+            .trim_matches('"')
+            .to_string();
         if key.is_empty() {
             return None;
         }
@@ -735,7 +785,10 @@ mod helper {
         // ── Rule 0: an I-V curve keeps its conventional column names ──
         // ── Rule 1: declared params win over names taken from the text ──
         let columns = if spec.format == SectionFormat::IvTable {
-            IV_COLUMN_NAMES.iter().map(|name| name.to_string()).collect()
+            IV_COLUMN_NAMES
+                .iter()
+                .map(|name| name.to_string())
+                .collect()
         } else if !declared.is_empty() {
             declared
         } else if let Some(text) = keyword_row {
@@ -768,7 +821,6 @@ mod helper {
         }
         tokens.iter().all(|token| find_field(spec, token).is_some())
     }
-
 }
 
 // =============================================================================
@@ -777,10 +829,10 @@ mod helper {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::parse_value::{is_missing_token, is_quantity_token, split_number_unit};
-    use crate::backend::pre_process::mark_keywords;
+    use super::*;
     use crate::backend::ValidationCollector;
+    use crate::backend::pre_process::mark_keywords;
     use crate::frontend::NodeKind;
 
     /// Builds an AST node for tests.
@@ -797,7 +849,11 @@ mod tests {
     fn parse_tree(tree: &[SectionNode]) -> Vec<ParsedNode> {
         let mut collector = ValidationCollector::new();
         let marks = mark_keywords(tree, &mut collector);
-        assert!(collector.errors.is_empty(), "unexpected: {:?}", collector.errors);
+        assert!(
+            collector.errors.is_empty(),
+            "unexpected: {:?}",
+            collector.errors
+        );
         content_parse(tree, &marks)
     }
 
@@ -806,7 +862,11 @@ mod tests {
         let tree = vec![section(
             "Component",
             vec!["STM32F103C8"],
-            vec![section("Manufacturer", vec!["STMicroelectronics NV"], vec![])],
+            vec![section(
+                "Manufacturer",
+                vec!["STMicroelectronics NV"],
+                vec![],
+            )],
         )];
         let parsed = parse_tree(&tree);
 
@@ -815,7 +875,10 @@ mod tests {
         assert_eq!(component.occurrence, Occurrence::Multiple);
         assert_eq!(
             component.field("component"),
-            Some(&ParsedField { key: "component".into(), value: ParsedValue::Text("STM32F103C8".into()) })
+            Some(&ParsedField {
+                key: "component".into(),
+                value: ParsedValue::Text("STM32F103C8".into())
+            })
         );
 
         let manufacturer = &component.children[0];
@@ -847,12 +910,18 @@ mod tests {
         let expected_corner = Corner("250.0m".into(), "225.0m".into(), "275.0m".into());
         assert_eq!(
             package.field("r_pkg"),
-            Some(&ParsedField { key: "r_pkg".into(), value: ParsedValue::Corner(expected_corner) })
+            Some(&ParsedField {
+                key: "r_pkg".into(),
+                value: ParsedValue::Corner(expected_corner)
+            })
         );
         let expected_inductance = Corner("1nH".into(), "0.9nH".into(), "1.1nH".into());
         assert_eq!(
             package.field("l_pkg"),
-            Some(&ParsedField { key: "l_pkg".into(), value: ParsedValue::Corner(expected_inductance) })
+            Some(&ParsedField {
+                key: "l_pkg".into(),
+                value: ParsedValue::Corner(expected_inductance)
+            })
         );
     }
 
@@ -863,7 +932,11 @@ mod tests {
             vec!["MyChip"],
             vec![section(
                 "Pin",
-                vec!["signal_name model_name R_pin L_pin C_pin", "PC13 IO8TC", "PA0 IO8TC 5.0mOhm 1.2nH 2.0pF"],
+                vec![
+                    "signal_name model_name R_pin L_pin C_pin",
+                    "PC13 IO8TC",
+                    "PA0 IO8TC 5.0mOhm 1.2nH 2.0pF",
+                ],
                 vec![],
             )],
         )];
@@ -894,7 +967,10 @@ mod tests {
         };
         assert_eq!(
             pin.field("pin"),
-            Some(&ParsedField { key: "pin".into(), value: ParsedValue::Table(expected_table) })
+            Some(&ParsedField {
+                key: "pin".into(),
+                value: ParsedValue::Table(expected_table)
+            })
         );
     }
 
@@ -903,7 +979,11 @@ mod tests {
         let tree = vec![section(
             "Component",
             vec!["MyChip"],
-            vec![section("Pin", vec!["signal_name model_name", "PA0 IO8TC"], vec![])],
+            vec![section(
+                "Pin",
+                vec!["signal_name model_name", "PA0 IO8TC"],
+                vec![],
+            )],
         )];
         let parsed = parse_tree(&tree);
         let pin = &parsed[0].children[0];
@@ -924,7 +1004,10 @@ mod tests {
         };
         assert_eq!(
             pin.field("pin"),
-            Some(&ParsedField { key: "pin".into(), value: ParsedValue::Table(expected_table) })
+            Some(&ParsedField {
+                key: "pin".into(),
+                value: ParsedValue::Table(expected_table)
+            })
         );
     }
 
@@ -933,7 +1016,11 @@ mod tests {
         let tree = vec![section(
             "External Circuit",
             vec!["MyCircuit"],
-            vec![section("Port Map", vec!["port_name model_name", "P1 M1"], vec![])],
+            vec![section(
+                "Port Map",
+                vec!["port_name model_name", "P1 M1"],
+                vec![],
+            )],
         )];
         let parsed = parse_tree(&tree);
         let port_map = &parsed[0].children[0];
@@ -958,7 +1045,10 @@ mod tests {
             vec!["MyChip"],
             vec![section(
                 "Series Pin Mapping",
-                vec!["pin_2 model_name function_table_group", "166P 166N rterm_100"],
+                vec![
+                    "pin_2 model_name function_table_group",
+                    "166P 166N rterm_100",
+                ],
                 vec![],
             )],
         )];
@@ -988,7 +1078,11 @@ mod tests {
         let tree = vec![section(
             "Model",
             vec!["IO8FT"],
-            vec![section("Voltage Range", vec!["3.3000V 2.0000V 3.6000V"], vec![])],
+            vec![section(
+                "Voltage Range",
+                vec!["3.3000V 2.0000V 3.6000V"],
+                vec![],
+            )],
         )];
         let parsed = parse_tree(&tree);
         let voltage_range = &parsed[0].children[0];
@@ -1029,11 +1123,17 @@ mod tests {
 
         assert_eq!(
             model.field("model"),
-            Some(&ParsedField { key: "model".into(), value: ParsedValue::Text("IO8FT".into()) })
+            Some(&ParsedField {
+                key: "model".into(),
+                value: ParsedValue::Text("IO8FT".into())
+            })
         );
         assert_eq!(
             model.field("model_type"),
-            Some(&ParsedField { key: "model_type".into(), value: ParsedValue::Text("I/O".into()) })
+            Some(&ParsedField {
+                key: "model_type".into(),
+                value: ParsedValue::Text("I/O".into())
+            })
         );
         assert_eq!(
             model.field("polarity"),
@@ -1044,12 +1144,18 @@ mod tests {
         );
         assert_eq!(
             model.field("vinl"),
-            Some(&ParsedField { key: "vinl".into(), value: ParsedValue::Text("0.8".into()) })
+            Some(&ParsedField {
+                key: "vinl".into(),
+                value: ParsedValue::Text("0.8".into())
+            })
         );
         let expected_c_comp = Corner("1.12p".into(), "0.79p".into(), "1.15p".into());
         assert_eq!(
             model.field("c_comp"),
-            Some(&ParsedField { key: "c_comp".into(), value: ParsedValue::Corner(expected_c_comp) })
+            Some(&ParsedField {
+                key: "c_comp".into(),
+                value: ParsedValue::Corner(expected_c_comp)
+            })
         );
         // `Vinh+ NA` is missing → the param is dropped.
         assert!(model.field("vinh+").is_none());
@@ -1057,7 +1163,10 @@ mod tests {
         let ramp = &model.children[0];
         assert_eq!(
             ramp.field("r_load"),
-            Some(&ParsedField { key: "r_load".into(), value: ParsedValue::Text("1k".into()) })
+            Some(&ParsedField {
+                key: "r_load".into(),
+                value: ParsedValue::Text("1k".into())
+            })
         );
         let expected_slew = Corner(
             "1.926/597.107p".into(),
@@ -1066,7 +1175,10 @@ mod tests {
         );
         assert_eq!(
             ramp.field("dv/dt_r"),
-            Some(&ParsedField { key: "dv/dt_r".into(), value: ParsedValue::Corner(expected_slew) })
+            Some(&ParsedField {
+                key: "dv/dt_r".into(),
+                value: ParsedValue::Corner(expected_slew)
+            })
         );
     }
 
@@ -1075,7 +1187,11 @@ mod tests {
         let tree = vec![section(
             "Component",
             vec!["MyChip"],
-            vec![section("Node Declarations", vec!["U1.CLK", "U1.DAT"], vec![])],
+            vec![section(
+                "Node Declarations",
+                vec!["U1.CLK", "U1.DAT"],
+                vec![],
+            )],
         )];
         let parsed = parse_tree(&tree);
         let declarations = &parsed[0].children[0];
@@ -1110,7 +1226,12 @@ mod tests {
         // `format = "IV-table"` fixes the columns, so no header row is needed and every
         // content line stays a data row.
         let expected_table = ParsedTable {
-            header: vec!["Voltage".into(), "I(typ)".into(), "I(min)".into(), "I(max)".into()],
+            header: vec![
+                "Voltage".into(),
+                "I(typ)".into(),
+                "I(min)".into(),
+                "I(max)".into(),
+            ],
             data: vec![
                 vec!["-3.3".into(), "-2mA".into(), "-2mA".into(), "-1mA".into()],
                 vec!["0".into(), "0A".into(), "0A".into(), "0A".into()],
@@ -1167,7 +1288,10 @@ mod tests {
         assert_eq!(header.keyword, "File_Header");
         assert_eq!(
             header.children[0].field("ibis_ver"),
-            Some(&ParsedField { key: "ibis_ver".into(), value: ParsedValue::Text("2.1".into()) })
+            Some(&ParsedField {
+                key: "ibis_ver".into(),
+                value: ParsedValue::Text("2.1".into())
+            })
         );
         assert_eq!(
             header.children[1].field("notes"),
@@ -1194,11 +1318,19 @@ mod tests {
 
         assert_eq!(
             waveform.field("r_fixture"),
-            Some(&ParsedField { key: "r_fixture".into(), value: ParsedValue::Text("50.000".into()) })
+            Some(&ParsedField {
+                key: "r_fixture".into(),
+                value: ParsedValue::Text("50.000".into())
+            })
         );
         // The waveform rows become a V-t table with the conventional columns.
         let expected_table = ParsedTable {
-            header: vec!["Time".into(), "V(typ)".into(), "V(min)".into(), "V(max)".into()],
+            header: vec![
+                "Time".into(),
+                "V(typ)".into(),
+                "V(min)".into(),
+                "V(max)".into(),
+            ],
             data: vec![
                 vec!["0.0".into(), "0.0".into(), "0.0".into(), "0.0".into()],
                 vec!["0.1".into(), "0.9".into(), "0.5".into(), "0.7".into()],
@@ -1218,7 +1350,11 @@ mod tests {
         let tree = vec![section(
             "Model",
             vec!["IO8FT"],
-            vec![section("Add Submodel", vec!["50ohm_ODT_800 Non-Driving"], vec![])],
+            vec![section(
+                "Add Submodel",
+                vec!["50ohm_ODT_800 Non-Driving"],
+                vec![],
+            )],
         )];
         let parsed = parse_tree(&tree);
         let add_submodel = &parsed[0].children[0];
@@ -1242,13 +1378,20 @@ mod tests {
         // `[Model]` declares `vinl` as a single quantity, so the two extra values are
         // reported back instead of being dropped silently. (`[Model Spec]` declares
         // corners, so it consumes all three.)
-        let tree = vec![section("Model", vec!["IO8FT", "Vinl 0.75 0.69 0.81"], vec![])];
+        let tree = vec![section(
+            "Model",
+            vec!["IO8FT", "Vinl 0.75 0.69 0.81"],
+            vec![],
+        )];
         let parsed = parse_tree(&tree);
         let model = &parsed[0];
 
         assert_eq!(
             model.field("vinl"),
-            Some(&ParsedField { key: "vinl".into(), value: ParsedValue::Text("0.75".into()) })
+            Some(&ParsedField {
+                key: "vinl".into(),
+                value: ParsedValue::Text("0.75".into())
+            })
         );
         assert_eq!(
             model.field("lines"),
@@ -1272,10 +1415,19 @@ mod tests {
 
     #[test]
     fn test_split_number_unit_keeps_the_original_unit() {
-        assert_eq!(split_number_unit("2.69p"), Some((2.69, Some("p".to_string()))));
-        assert_eq!(split_number_unit("-2mA"), Some((-2.0, Some("mA".to_string()))));
+        assert_eq!(
+            split_number_unit("2.69p"),
+            Some((2.69, Some("p".to_string())))
+        );
+        assert_eq!(
+            split_number_unit("-2mA"),
+            Some((-2.0, Some("mA".to_string())))
+        );
         assert_eq!(split_number_unit("3.3"), Some((3.3, None)));
-        assert_eq!(split_number_unit("0.1250k"), Some((0.125, Some("k".to_string()))));
+        assert_eq!(
+            split_number_unit("0.1250k"),
+            Some((0.125, Some("k".to_string())))
+        );
     }
 
     #[test]

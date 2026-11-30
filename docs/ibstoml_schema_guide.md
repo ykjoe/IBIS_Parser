@@ -38,14 +38,14 @@ For a detailed explanation of each declaration and its parser implications, see 
 | `[Parent.Child]` / `[[Parent.Child]]` | Defines a child in its parent's scope. The full dotted path identifies it; the same keyword name under another parent is a different declaration. This hierarchy drives keyword resolution and child validation. |
 | `__schema__.required` | A boolean requirement on a child keyword: when its parent is present, a required child must also be present. It does not by itself require an absent top-level parent to appear. |
 | `__schema__.format` | Selects the keyword body's interpretation. `file_header` marks a top-level file-header entry (the conversion/legacy layer groups these under a virtual `File_Header` node; do not add a wrapper section to this source TOML); `text` reads a single record; `textlines` retains free-text lines; `table` reads row-oriented data; `IV-table` reads I-V curve data with fixed columns; `VT-table` reads fixture parameters followed by V-t waveform rows with fixed columns. |
-| `__header__.format` | Describes the text immediately after the keyword: `none`, one `text` token, `textlines`, a `table_header` row, or a `corner` triple (`typ`, `min`, `max`). It is a header-shape declaration, separate from the body format. |
+| `__schema__.header` | Describes the text immediately after the keyword: `none`, one `text` token, `textlines`, a `table_header` row, or a `corner` triple (`typ`, `min`, `max`). It is stored in `__schema__` beside the body `format`. |
 | `__param__` | Declares named parameters and their types. Use `"none"` when there are no named parameters, an inline table for a short list, or `[Keyword.__param__]` for a longer list. The order of entries is significant: the parser uses it to consume and name columns/tokens. |
 | Parameter type `text` | Treats a declared value as a name, enumeration, or other text. |
 | Parameter type `quantity` | Identifies a physical quantity. Its original spelling and unit are retained; this does not convert or normalize a number. |
 | Parameter type `corner` | Identifies a typical/minimum/maximum triple. Consumers can expose its three values as a corner; the source text is not numerically normalized. |
 | `col0` parameter | Names a first data column that has no corresponding label in the IBIS header row. Keep it first so declared parameters align with row cells. Use the actual specification name when the first column is named. |
 
-Supported `__schema__.format` spellings are exactly `file_header`, `text`, `textlines`, `table`, `IV-table`, and `VT-table`. Supported `__header__.format` spellings are exactly `none`, `text`, `textlines`, `table_header`, and `corner`; parameter types are exactly `text`, `quantity`, and `corner`. Do not introduce a new spelling by editing TOML alone. A new format or parameter type also requires implementation support in the schema readers and parser, plus focused tests. Changing an existing declaration can alter parsing, required-child diagnostics, column naming, or output occurrence shape.
+Supported `__schema__.format` spellings are exactly `file_header`, `text`, `textlines`, `table`, `IV-table`, and `VT-table`. Supported `__schema__.header` spellings are exactly `none`, `text`, `textlines`, `table_header`, and `corner`; parameter types are exactly `text`, `quantity`, and `corner`. Do not introduce a new spelling by editing TOML alone. A new format or parameter type also requires implementation support in the schema readers and parser, plus focused tests. Changing an existing declaration can alter parsing, required-child diagnostics, column naming, or output occurrence shape.
 
 ## Reading Structural Settings
 
@@ -60,7 +60,10 @@ Loading functions:
 
 Common query functions:
 
-- `value(path)` and `keyword(path)` return raw values or keyword tables.
+- `value(path)` performs exact, complete schema-path lookup.
+- `keyword(path)` validates a complete keyword path and returns the path; `keyword_table(path)` returns that keyword's raw table.
+- `param(path)` validates a logical parameter path and returns its `__param__` TOML path.
+- `keyword_candidates(candidate)`, `param_candidates(candidate)` and `keyword_param_candidates(keyword, param)` are explicit, ordered candidate searches; they do not affect strict lookup.
 - `keyword_format(path)` returns the declared keyword content format.
 - `header_format(path)` returns the declared header format.
 - `param_format(path, param)` returns a parameter value format.

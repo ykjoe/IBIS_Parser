@@ -45,11 +45,14 @@
 pub mod backend;
 pub mod emitter;
 pub mod frontend;
+pub mod parsed_values;
 pub mod schema;
 
+pub use parsed_values::{Corner, ParsedField, ParsedTable, ParsedValue, UNMATCHED_LINES_KEY};
+
 pub use backend::{
-    semantic_parse, semantic_parse_lenient, Corner, Diagnostic, ParsedField, ParsedNode,
-    ParsedTable, ParsedValue, Rule, Severity, ValidationReport,
+    Diagnostic, ParsedNode, Rule, Severity, ValidationReport, semantic_parse,
+    semantic_parse_lenient,
 };
 pub use frontend::SectionNode;
 
@@ -200,7 +203,9 @@ PA0 IO8TC
             .find(|node| node.keyword == "Component")
             .expect("Component section");
         assert_eq!(
-            component.field("component").map(|field| field.value.clone()),
+            component
+                .field("component")
+                .map(|field| field.value.clone()),
             Some(ParsedValue::Text("STM32F103".into()))
         );
 
