@@ -37,8 +37,8 @@
 
 use std::fmt::Write as _;
 
-use crate::backend::ParsedNode;
-use crate::schema::{FILE_HEADER_CONTAINER, Occurrence};
+use crate::backend::{Occurrence, ParsedNode};
+use crate::schema::FILE_HEADER_CONTAINER;
 use crate::{Corner, ParsedField, ParsedTable, ParsedValue};
 
 /// Renders the parsed tree as a TOML document.

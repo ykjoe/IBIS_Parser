@@ -47,7 +47,7 @@
 # keeps its original name.
 #
 # Used by: backend structural validation, the symbol_table_build generic recursive
-#          interpreter, frontend keyword level resolution (find_level), and example templates.
+#          interpreter, frontend keyword level resolution (keyword_level), and example templates.
 # =============================================================================
 
 # -----------------------------------------------------------------------------
@@ -366,10 +366,6 @@ __schema__ = {required = false, format = "text", header = "text"}
     __schema__ = {required = false, format = "text", header = "corner"}
     __param__  = "none"
 
-    [Model.Ramp]
-    __schema__ = {required = false, format = "text", header = "none"}
-    __param__  = {"dv/dt_r" = "corner", "dv/dt_f" = "corner", r_load = "quantity"}
-
     [Model.Pulldown]
     __schema__ = {required = false, format = "IV-table", header = "table_header"}
     __param__  = "none"
@@ -386,21 +382,73 @@ __schema__ = {required = false, format = "text", header = "text"}
     __schema__ = {required = false, format = "IV-table", header = "table_header"}
     __param__  = "none"
 
-    [Model.POWER_Table]
+    [Model.ISSO_PU]
     __schema__ = {required = false, format = "IV-table", header = "table_header"}
     __param__  = "none"
 
-    [Model.GND_Table]
+    [Model.ISSO_PD]
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
+    __param__  = "none"
+
+    [Model.Rgnd]
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
+    __param__  = "none"
+
+    [Model.Rpower]
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
+    __param__  = "none"
+
+    [Model.Rac]
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
+    __param__  = "none"
+
+    [Model.Cac]
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
+    __param__  = "none"
+
+    [Model.On]
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
+    __param__  = "none"
+
+    [Model.Off]
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
+    __param__  = "none"
+
+    [Model.R_Series]
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
+    __param__  = "none"
+
+    [Model.L_Series]
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
+    __param__  = "none"
+    
+    [Model.Rl_Series]
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
+    __param__  = "none"
+    
+    [Model.C_Series]
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
+    __param__  = "none"
+
+    [Model.Lc_Series]
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
+    __param__  = "none"
+
+    [Model.Rc_Series]
     __schema__ = {required = false, format = "IV-table", header = "table_header"}
     __param__  = "none"
 
     [Model.Series_Current]
     __schema__ = {required = false, format = "IV-table", header = "table_header"}
     __param__  = "none"
-
-    [Model.Add_Submodel]
-    __schema__ = {required = false, format = "table", header = "table_header"}
-    __param__  = {submodel_name = "text", mode = "text"}
+    
+    [Model.Series_MOSFET]
+    __schema__ = {required = false, format = "IV-table", header = "table_header"}
+    __param__ = {Vds = "quantity"}
+    
+    [[Model.Ramp]]
+    __schema__ = {required = false, format = "text", header = "none"}
+    __param__ = {"dV/dt_r" = "quantity", "dV/dt_f" = "quantity"}
 
     [[Model.Rising_Waveform]]
     __schema__ = {required = false, format = "VT-table", header = "none"}

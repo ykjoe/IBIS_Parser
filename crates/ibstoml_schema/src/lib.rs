@@ -7,28 +7,25 @@
 //! | Settings | What is a keyword / parameter *supposed* to be? | [`ibs_schema`] | `ibis_schema.toml`, embedded at compile time |
 //! | Information | What does *this* `.ibs.toml` contain? | [`ibstoml_parser`] | a `toml::Table` read from the file |
 //!
-//! Neither side builds a model: `ibis_schema.toml` is parsed once into a
-//! [`toml::Table`] and every query is a path walk over that table, while a document is
-//! simply read into another table and read in place. The only cross dependency is
-//! [`ibstoml_parser::typed`], which asks [`ibs_schema::ty`] for the declared type.
+//! Neither side builds a parallel schema model: `ibis_schema.toml` is parsed once
+//! into a [`toml::Table`] and queried through exact values or ranked path guesses,
+//! while a document is read into another table and read in place.
 //!
 //! # Examples
 //!
 //! ```rust
-//! use ibstoml_schema::ibs_schema::{
-//!     embedded_schema, IbisKeywordFormat, IbisKwHeadFormat, IbisKwParamFormat,
-//! };
+//! use ibstoml_schema::ibs_schema::embedded_schema;
 //! use ibstoml_schema::ibstoml_parser;
 //!
-//! // Settings: what `[Component Pin]` looks like.
+//! // Settings: declarations for `Component.Pin`.
 //! let settings = embedded_schema();
-//! assert_eq!(settings.keyword_format("Component.Pin"), Some(IbisKeywordFormat::Table));
-//! assert_eq!(settings.header_format("Component.Pin"), Some(IbisKwHeadFormat::TableHeader));
-//! assert_eq!(settings.param_format("Component.Pin", "R_pin"), Some(IbisKwParamFormat::Quantity));
+//! let keyword = settings.keyword("Component.Pin").expect("one matching keyword");
 //! assert_eq!(
-//!     settings.param_names("Component.Pin"),
-//!     Some(vec!["col0", "signal_name", "model_name", "R_pin", "L_pin", "C_pin"])
+//!     settings.value(&format!("{keyword}.__schema__.format")).and_then(toml::Value::as_str),
+//!     Some("table")
 //! );
+//! let parameter = settings.param("Component.Pin.R_pin").expect("one matching parameter");
+//! assert_eq!(settings.value(&parameter).and_then(toml::Value::as_str), Some("quantity"));
 //!
 //! // Information: what one document contains.
 //! let document = ibstoml_parser::from_text(
@@ -38,21 +35,6 @@
 //! assert!(ibstoml_parser::at(&document, "Component.Pin.pin").is_some());
 //! ```
 //!
-//! # The `old` module
-//!
-//! [`old`] exposes the `SectionSpec`-based compatibility API (`find_root` / `find_child` /
-//! `find_level` / `find_field` / `load_schema` / `SectionSpec` / the format enums). These
-//! names remain re-exported at the crate root for existing consumers. New code should
-//! use [`ibs_schema`] or [`ibstoml_parser`]. See `docs/ibstoml_schema_guide.md`.
-
-mod old;
-
-// The archived modules still address their siblings as `crate::spec` / `crate::loader`;
-// these aliases keep those paths valid without touching the archived code.
-pub(crate) use old::{loader, spec};
-
-pub use old::*;
-
 pub mod ibs_schema;
 pub mod ibstoml_parser;
 

@@ -37,6 +37,15 @@
 //! let parsed = ibis2ibstoml::backend::semantic_parse(&tree)?;
 //! ```
 
+/// Whether a keyword is declared as a regular table or an array of tables.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Occurrence {
+    /// `[X]` — one table instance.
+    Once,
+    /// `[[X]]` — repeated table instances.
+    Multiple,
+}
+
 // =============================================================================
 // [1] Module Wiring
 // =============================================================================
@@ -48,7 +57,7 @@ pub(crate) mod validation;
 // The value model lives in `schema` (it describes what the specification means);
 // it is re-exported here so the historical `backend::…` paths keep resolving.
 pub use crate::{Corner, ParsedField, ParsedTable, ParsedValue};
-pub use content_parse::{ParsedNode, content_parse};
+pub use content_parse::ParsedNode;
 pub(crate) use validation::ValidationCollector;
 pub use validation::{Diagnostic, Rule, Severity, ValidationReport};
 

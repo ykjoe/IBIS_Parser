@@ -26,18 +26,20 @@ When interpreting declarations in `crates/ibstoml_schema/src/ibis_schema.toml`, 
 Use the embedded schema for normal parser consumers:
 
 ```rust
-use ibstoml_schema::ibs_schema::{
-    embedded_schema, IbisKeywordFormat, IbisKwHeadFormat, IbisKwParamFormat,
-};
+use ibstoml_schema::ibs_schema::embedded_schema;
 
 let schema = embedded_schema();
-let keyword_format = schema.keyword_format("Component.Pin");
-let header_format = schema.header_format("Component.Pin");
-let parameter_format = schema.param_format("Component.Pin", "R_pin");
+let keyword_path = schema.keyword("Component.Pin").expect("unique keyword");
+let format = schema
+    .value(&format!("{keyword_path}.__schema__.format"))
+    .and_then(toml::Value::as_str);
+assert_eq!(format, Some("table"));
 
-assert_eq!(keyword_format, Some(IbisKeywordFormat::Table));
-assert_eq!(header_format, Some(IbisKwHeadFormat::TableHeader));
-assert_eq!(parameter_format, Some(IbisKwParamFormat::Quantity));
+let parameter_path = schema.param("Component.Pin.R_pin").expect("unique parameter");
+assert_eq!(
+    schema.value(&parameter_path).and_then(toml::Value::as_str),
+    Some("quantity")
+);
 ```
 
 The embedded schema is parsed once and cached. It is suitable when the application uses the repository's standard IBIS declarations.
@@ -49,22 +51,22 @@ use ibstoml_schema::ibs_schema::ibis_schema;
 
 let custom_schema_text = "[Foo.__schema__]\nformat = \"text\"\n";
 let schema = ibis_schema::from_text(custom_schema_text).expect("valid schema TOML");
-let format = schema.keyword_format("Foo");
-assert_eq!(format, Some(ibstoml_schema::ibs_schema::IbisKeywordFormat::Text));
+let keyword_path = schema.keyword("Foo").expect("unique keyword");
+let format = schema
+    .value(&format!("{keyword_path}.__schema__.format"))
+    .and_then(toml::Value::as_str);
+assert_eq!(format, Some("text"));
 ```
 
 `ibis_schema::from_text` returns a TOML deserialization error. `ibis_schema::from_file` returns an I/O error, mapping invalid TOML to `InvalidData`.
 
 Common structural queries:
 
-- Raw declarations: `value(path)`, `keyword_table(path)`, `content()`.
-- Strict path validation: `keyword(path)` returns the validated keyword path; `param(path)` returns the validated `__param__` TOML path.
-- Separate candidate lookup: `keyword_candidates(candidate)`, `param_candidates(candidate)`, `keyword_param_candidates(keyword, param)`.
-- Formats: `keyword_format(path)`, `header_format(path)`, `param_format(path, param)`.
-- Constraints: `is_required(path)`, `is_multiple_keyword(path)`.
-- Declaration order and hierarchy: `param_table(path)`, `param_names(path)`, `child_keywords(path)`, `keyword_level(path)`.
+- Exact raw declaration: `value(path)`.
+- Path guessing: `keyword(query_path)` and `param(query_path)` return a canonical path only when the guess is unique. Both return `PathGuessError::NotFound` or `PathGuessError::MultipleMatches { candidates }` otherwise.
+- Child enumeration: `keyword_children(None)` enumerates root keywords; `keyword_children(Some(parent_path))` enumerates direct children in declaration order. Parent-path ambiguity is returned, never silently resolved.
 
-Unknown paths, absent declarations and unsupported format spellings generally return `None`; `keyword_level` returns the number of dotted path segments.
+Compose queries by passing a guessed path to `value`, for example `schema.value(&format!("{keyword_path}.__schema__.header"))`. Matching is case-insensitive and folds underscores and whitespace; it does not correct spelling errors. For ambiguous guesses, callers choose a candidate explicitly.
 
 ## Read `.ibs.toml` Documents
 
@@ -93,15 +95,15 @@ Document-reading functions:
 
 ## Paths and Ordering
 
-- Use a full dotted path, such as `Component.Pin`, rather than a bare keyword name; the same keyword may occur under different parents.
+- Use a full dotted path when context is known, such as `Component.Pin`; bare names may resolve ambiguously because the same keyword can occur under different parents.
 - Array segments select element `0` by default. Use an explicit index such as `Component[1]` to select another array element.
-- Lookup first tries an exact key. Its fallback matching is case-insensitive and folds underscores and whitespace for separator matching.
+- `value` requires an exact complete path. `keyword` and `param` guess canonical paths, normalizing case and separators.
 - Keep declaration order when consuming parameter names or child keywords; TOML is configured to preserve order because callers can depend on it.
 - A missing key, invalid array index or incompatible table/value shape returns `None` from lookups.
 
 ## Important Limitation
 
-`ibstoml_parser::typed` consults `ibs_schema::embedded_schema()`. It always uses the crate's embedded schema, not a caller-provided `ibis_schema` instance. If a document is associated with a custom schema, query that custom instance with `param_format` and interpret the document value explicitly; do not use `typed` as though it accepted a custom schema.
+`ibstoml_parser::typed` consults `ibs_schema::embedded_schema()`. It always uses the crate's embedded schema, not a caller-provided `ibis_schema` instance. If a document is associated with a custom schema, query that custom instance with `param` and `value`, then interpret the document value explicitly; do not use `typed` as though it accepted a custom schema.
 
 ## Workflow
 

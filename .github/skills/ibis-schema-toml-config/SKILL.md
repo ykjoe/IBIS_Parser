@@ -36,7 +36,7 @@ Every section describes one IBIS keyword in a particular parent scope. Use the f
 
 | Value | Body meaning |
 |-------|--------------|
-| `file_header` | Declares a file-header entry. Keep it as a top-level schema entry; the conversion/legacy compatibility layer groups these entries under a virtual `File_Header` node, which is not a literal section in the source schema TOML. |
+| `file_header` | Declares a file-header entry. Keep it as a top-level schema entry; the converter groups these entries under a virtual `File_Header` node, which is not a literal section in the source schema TOML. |
 | `text` | A single record; a leading identifier may become the keyword's own value, with remaining tokens interpreted using `__param__`. |
 | `textlines` | Free text spanning multiple lines; text is retained in order. |
 | `table` | Row-oriented or list-shaped data. |
@@ -70,13 +70,13 @@ Parameter types accept exactly `text`, `quantity`, and `corner`. An unknown spel
 - `__schema__.format` selects body parsing. `__schema__.header` describes the header independently; it is not a substitute for the body format.
 - `text` and `quantity` remain textual values; the schema types do not imply numeric conversion.
 - The parameter list order is meaningful because it guides token and column mapping.
-- File-header entries marked `file_header` stay top-level in the source schema TOML. The conversion/legacy compatibility layer groups them under a virtual `File_Header` node; do not add a literal wrapper section to the TOML.
+- File-header entries marked `file_header` stay top-level in the source schema TOML. The converter groups them under a virtual `File_Header` node; do not add a literal wrapper section to the TOML.
 
 ## Where runtime behavior is implemented
 
 - `crates/ibstoml_schema/src/ibs_schema/mod.rs` provides structural queries over the raw embedded TOML.
-- `crates/ibstoml_schema/src/old/spec.rs` and `old/loader.rs` define and load the compatibility API's parsed schema model.
+- `crates/ibis2ibstoml/src/schema/mod.rs` adapts declarations into converter-owned decisions without constructing a duplicate recursive schema tree.
 - `crates/ibis2ibstoml/src/backend/content_parse.rs` applies body formats and parameter declarations.
 - `crates/ibis2ibstoml/src/backend/validation.rs` applies required-child and value-shape checks.
 
-The same declaration can be exposed differently by the newer raw-schema query API and the compatibility/parser model. Use the relevant implementation when a question depends on a specific API.
+The same declaration is queried directly by `ibs_schema` and adapted into parser decisions by `ibis2ibstoml`; neither layer needs a duplicate recursive schema model.

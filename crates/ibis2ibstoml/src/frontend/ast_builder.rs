@@ -24,32 +24,32 @@ pub(crate) mod ast_types {
     /// regular tables (`[...]`); that is a backend concern.
     #[derive(Debug, Clone, PartialEq)]
     pub enum NodeKind {
-        FileHeader,                             // `[File_Header]` — virtual container for file header fields.
-        Regular,                                // `[Section]` or `[Parent.Child]` — regular section.
+        FileHeader, // `[File_Header]` — virtual container for file header fields.
+        Regular,    // `[Section]` or `[Parent.Child]` — regular section.
     }
 
     /// A node in the hierarchical IBIS section tree.
     #[derive(Debug, Clone)]
     pub struct SectionNode {
-        pub keyword: String,                    // Keyword name (e.g., "Component", "IBIS ver", "Pin").
-        pub kind: NodeKind,                     // Role determining TOML output format.
-        pub content: Vec<String>,               // Content lines belonging directly to this section.
-        pub children: Vec<SectionNode>,         // Child sections nested under this node.
+        pub keyword: String,      // Keyword name (e.g., "Component", "IBIS ver", "Pin").
+        pub kind: NodeKind,       // Role determining TOML output format.
+        pub content: Vec<String>, // Content lines belonging directly to this section.
+        pub children: Vec<SectionNode>, // Child sections nested under this node.
     }
 
     /// A parsed keyword block with its content lines.
     #[derive(Debug, Clone)]
     pub struct ParsedBlock {
-        pub keyword: String,                    // Raw keyword name (e.g., "Component", "IBIS ver", "Pin").
-        pub level: usize,                       // Nesting level read from the schema (`schema::keyword_level`).
-        pub content: Vec<String>,               // Content lines belonging to this block.
+        pub keyword: String, // Raw keyword name (e.g., "Component", "IBIS ver", "Pin").
+        pub level: usize,    // Nesting level read from the schema (`schema::keyword_level`).
+        pub content: Vec<String>, // Content lines belonging to this block.
     }
 }
 
 /// File-header field classification — tell header fields from ordinary sections.
 mod header_field {
     use crate::frontend::ast_builder::ast_types::ParsedBlock;
-    use crate::schema::{file_header_section, normalize_keyword};
+    use crate::schema::is_file_header_keyword;
 
     /// Whether a keyword names a file header field (case-insensitive).
     ///
@@ -58,11 +58,7 @@ mod header_field {
     /// virtual section fields declared in [`ibis_schema.toml`](crate::schema),
     /// with no hard-coded list.
     pub(super) fn is_header_field_keyword(keyword: &str) -> bool {
-        let normalized = normalize_keyword(keyword);
-        file_header_section()
-            .fields
-            .iter()
-            .any(|field| normalize_keyword(&field.key) == normalized)
+        is_file_header_keyword(keyword)
     }
 
     /// Whether a parsed block is a file header field (wraps
@@ -75,7 +71,7 @@ mod header_field {
 /// Tree building — recursively construct the section tree from flat blocks.
 mod tree_builder {
     use crate::frontend::ast_builder::ast_types::{NodeKind, ParsedBlock, SectionNode};
-    use crate::schema::{keyword_level, FILE_HEADER_CONTAINER};
+    use crate::schema::{FILE_HEADER_CONTAINER, keyword_level};
 
     use super::header_field::is_file_header_field;
 
@@ -180,15 +176,23 @@ mod tree_builder {
 
 #[cfg(test)]
 mod tests {
-    use crate::schema::{keyword_level, FILE_HEADER_CONTAINER};
+    use crate::schema::{FILE_HEADER_CONTAINER, keyword_level};
 
     use super::*;
 
     #[test]
     fn test_build_section_tree_file_header() {
         let blocks = vec![
-            ParsedBlock { keyword: "IBIS ver".into(), level: keyword_level::SECOND_LEVEL, content: vec!["2.1".into()] },
-            ParsedBlock { keyword: "File name".into(), level: keyword_level::SECOND_LEVEL, content: vec!["test.ibs".into()] },
+            ParsedBlock {
+                keyword: "IBIS ver".into(),
+                level: keyword_level::SECOND_LEVEL,
+                content: vec!["2.1".into()],
+            },
+            ParsedBlock {
+                keyword: "File name".into(),
+                level: keyword_level::SECOND_LEVEL,
+                content: vec!["test.ibs".into()],
+            },
         ];
         let (tree, _) = build_section_tree(&blocks, 0, &[]);
         assert_eq!(tree.len(), 1);
@@ -200,9 +204,21 @@ mod tests {
     #[test]
     fn test_build_section_tree_component_with_children() {
         let blocks = vec![
-            ParsedBlock { keyword: "Component".into(), level: keyword_level::ROOT, content: vec!["MyComp".into()] },
-            ParsedBlock { keyword: "Manufacturer".into(), level: keyword_level::SECOND_LEVEL, content: vec!["Acme".into()] },
-            ParsedBlock { keyword: "Package".into(), level: keyword_level::SECOND_LEVEL, content: vec!["R_pkg 0.1".into()] },
+            ParsedBlock {
+                keyword: "Component".into(),
+                level: keyword_level::ROOT,
+                content: vec!["MyComp".into()],
+            },
+            ParsedBlock {
+                keyword: "Manufacturer".into(),
+                level: keyword_level::SECOND_LEVEL,
+                content: vec!["Acme".into()],
+            },
+            ParsedBlock {
+                keyword: "Package".into(),
+                level: keyword_level::SECOND_LEVEL,
+                content: vec!["R_pkg 0.1".into()],
+            },
         ];
         let (tree, _) = build_section_tree(&blocks, 0, &[]);
         assert_eq!(tree.len(), 1);
@@ -213,8 +229,16 @@ mod tests {
     #[test]
     fn test_build_section_tree_skips_the_terminator() {
         let blocks = vec![
-            ParsedBlock { keyword: "Component".into(), level: keyword_level::ROOT, content: vec!["MyComp".into()] },
-            ParsedBlock { keyword: "End".into(), level: keyword_level::TERMINATOR, content: vec![] },
+            ParsedBlock {
+                keyword: "Component".into(),
+                level: keyword_level::ROOT,
+                content: vec!["MyComp".into()],
+            },
+            ParsedBlock {
+                keyword: "End".into(),
+                level: keyword_level::TERMINATOR,
+                content: vec![],
+            },
         ];
         let (tree, next_index) = build_section_tree(&blocks, 0, &[]);
         assert_eq!(tree.len(), 1);
@@ -228,9 +252,21 @@ mod tests {
         // deeper one is flattened into a sibling and tree building never needs to
         // know which parent a grandchild belongs to.
         let blocks = vec![
-            ParsedBlock { keyword: "Define Package Model".into(), level: keyword_level::ROOT, content: vec![] },
-            ParsedBlock { keyword: "Model Data".into(), level: keyword_level::SECOND_LEVEL, content: vec![] },
-            ParsedBlock { keyword: "Resistance Matrix".into(), level: 3, content: vec!["R1 R2".into()] },
+            ParsedBlock {
+                keyword: "Define Package Model".into(),
+                level: keyword_level::ROOT,
+                content: vec![],
+            },
+            ParsedBlock {
+                keyword: "Model Data".into(),
+                level: keyword_level::SECOND_LEVEL,
+                content: vec![],
+            },
+            ParsedBlock {
+                keyword: "Resistance Matrix".into(),
+                level: 3,
+                content: vec!["R1 R2".into()],
+            },
         ];
         let (tree, _) = build_section_tree(&blocks, 0, &[]);
         assert_eq!(tree.len(), 1);

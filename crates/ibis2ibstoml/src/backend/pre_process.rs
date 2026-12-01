@@ -5,8 +5,7 @@
 // with what the schema says about its keyword:
 //
 //   - occurrence — `[X]` (single) versus `[[X]]` (multiple);
-//   - scope path — the dotted path of the node inside the document;
-//   - spec       — the schema specification that `content_parse` reuses.
+//   - resolved schema path — the declaration that `content_parse` reuses.
 //
 // Structural problems (keywords the schema does not know) are collected instead
 // of aborting, so the lenient mode can still produce a parse.
@@ -19,33 +18,32 @@
 
 use crate::frontend::SectionNode;
 use crate::schema::{
-    FILE_HEADER_CONTAINER, Occurrence, SectionSpec, file_header_section, find_child,
-    find_descendant, find_root, load_schema, normalize_keyword,
+    KeywordSpec, Occurrence, PathGuessError, is_file_header_container, resolve_keyword,
+    resolve_keyword_in_scope,
 };
 
 use super::{Diagnostic, ValidationCollector};
 
 /// One keyword annotated by the preprocess phase.
 #[derive(Debug, Clone)]
-pub struct KeywordMark {
-    pub keyword: String, // Canonical schema name; the raw keyword when unknown.
-    pub occurrence: Occurrence, // Single (`[X]`) or multiple (`[[X]]`) inside its parent.
-    pub scope_path: String, // Dotted path from the root, e.g. "Component.Pin".
-    pub spec: Option<&'static SectionSpec>, // Schema spec of the keyword; `None` when unknown.
+pub(crate) struct KeywordMark {
+    pub(crate) keyword: String, // Canonical schema name; the raw keyword when unknown.
+    pub(crate) occurrence: Occurrence, // Single (`[X]`) or multiple (`[[X]]`) inside its parent.
+    pub(crate) spec: Option<KeywordSpec>, // Resolved schema path; `None` when unknown or ambiguous.
 }
 
-/// Marks every node of the AST with its schema occurrence, scope path and spec.
+/// Marks every node of the AST with its schema occurrence and declaration.
 ///
 /// # Parameters
 ///
 /// * `tree` — Root-level sections produced by the frontend.
-/// * `collector` — Sink for structural problems (unknown keywords).
+/// * `collector` — Sink for unknown and ambiguous keyword diagnostics.
 ///
 /// # Returns
 ///
 /// * `Vec<KeywordMark>` — Marks in pre-order, aligned with the AST traversal that
 ///   `content_parse` performs.
-pub fn mark_keywords(
+pub(crate) fn mark_keywords(
     tree: &[SectionNode],
     collector: &mut ValidationCollector,
 ) -> Vec<KeywordMark> {
@@ -65,61 +63,24 @@ pub fn mark_keywords(
 /// returns the matching spec when the schema knows the keyword.
 pub(crate) fn resolve_spec(
     keyword: &str,
-    parent_spec: Option<&'static SectionSpec>,
-) -> Option<&'static SectionSpec> {
-    if let Some(parent) = parent_spec {
-        if let Some(child) = find_child(parent, keyword) {
-            return Some(child);
-        }
-        if let Some(descendant) = find_descendant(parent, keyword) {
-            return Some(descendant);
-        }
-    }
-    find_section_anywhere(keyword)
+    parent_spec: Option<&KeywordSpec>,
+) -> Option<KeywordSpec> {
+    resolve_spec_result(keyword, parent_spec).ok()
 }
 
-/// Finds a section anywhere in the schema, whatever its depth.
-///
-/// This is the fallback used when the AST lost its nesting: the frontend's
-/// line-by-line recovery marks every block as a generic keyword, so each section
-/// arrives as a top-level sibling and scope-based resolution cannot reach it.
-///
-/// Ambiguous names (`Pin Mapping`, `Pulldown`) resolve to the first match in schema
-/// order; their shapes agree closely enough for parsing, but the ambiguity is a
-/// known limitation until the recovery path keeps the hierarchy.
-///
-/// Takes the `keyword`; returns the first matching section, or `None` when the
-/// schema does not know it.
-fn find_section_anywhere(keyword: &str) -> Option<&'static SectionSpec> {
-    if let Some(root) = find_root(keyword) {
-        return Some(root);
+fn resolve_spec_result(
+    keyword: &str,
+    parent_spec: Option<&KeywordSpec>,
+) -> Result<KeywordSpec, PathGuessError> {
+    if is_file_header_container(keyword) {
+        return Ok(KeywordSpec::file_header());
     }
 
-    let normalized = normalize_keyword(keyword);
-    let is_header_container = normalized == normalize_keyword(FILE_HEADER_CONTAINER);
-    if is_header_container {
-        return Some(file_header_section());
-    }
-    let header = file_header_section();
-    let mut frontier: Vec<&'static SectionSpec> = header.children.iter().collect();
-    while !frontier.is_empty() {
-        let mut next_frontier: Vec<&'static SectionSpec> = Vec::new();
-        for candidate in frontier {
-            let candidate_name = normalize_keyword(&candidate.name);
-            if candidate_name == normalized {
-                return Some(candidate);
-            }
-            next_frontier.extend(candidate.children.iter());
-        }
-        frontier = next_frontier;
+    if let Some(parent) = parent_spec {
+        return resolve_keyword_in_scope(keyword, Some(parent));
     }
 
-    for root in load_schema() {
-        if let Some(found) = find_descendant(root, keyword) {
-            return Some(found);
-        }
-    }
-    None
+    resolve_keyword(keyword)
 }
 
 /// Marks one node and recurses into its children.
@@ -128,14 +89,28 @@ fn find_section_anywhere(keyword: &str) -> Option<&'static SectionSpec> {
 /// the mark `accumulator` and the problem `collector`.
 fn mark_node(
     node: &SectionNode,
-    parent_spec: Option<&'static SectionSpec>,
+    parent_spec: Option<&KeywordSpec>,
     parent_scope_path: &str,
     accumulator: &mut Vec<KeywordMark>,
     collector: &mut ValidationCollector,
 ) {
-    let spec = resolve_spec(&node.keyword, parent_spec);
-    let keyword = match spec {
-        Some(section) => section.name.clone(),
+    let resolution = resolve_spec_result(&node.keyword, parent_spec);
+    if let Err(PathGuessError::MultipleMatches { candidates }) = &resolution {
+        let scope = if parent_scope_path.is_empty() {
+            "(file)"
+        } else {
+            parent_scope_path
+        };
+        collector.report(Diagnostic::ambiguous_keyword(
+            scope,
+            &node.keyword,
+            candidates,
+        ));
+    }
+    let not_found = matches!(&resolution, Err(PathGuessError::NotFound));
+    let spec = resolution.ok();
+    let keyword = match &spec {
+        Some(section) => section.name().to_string(),
         None => node.keyword.clone(),
     };
     let scope_path = if parent_scope_path.is_empty() {
@@ -144,12 +119,12 @@ fn mark_node(
         format!("{parent_scope_path}.{keyword}")
     };
 
-    let occurrence = match spec {
-        Some(section) => section.occurrence.clone(),
+    let occurrence = match &spec {
+        Some(section) => section.occurrence(),
         None => Occurrence::Once,
     };
 
-    if spec.is_none() {
+    if not_found {
         let scope = if parent_scope_path.is_empty() {
             "(file)"
         } else {
@@ -161,12 +136,11 @@ fn mark_node(
     accumulator.push(KeywordMark {
         keyword,
         occurrence,
-        scope_path: scope_path.clone(),
-        spec,
+        spec: spec.clone(),
     });
 
     for child in &node.children {
-        mark_node(child, spec, &scope_path, accumulator, collector);
+        mark_node(child, spec.as_ref(), &scope_path, accumulator, collector);
     }
 }
 
@@ -211,7 +185,7 @@ mod tests {
         assert_eq!(marks.len(), 3);
         assert_eq!(marks[0].keyword, "Component");
         assert_eq!(marks[0].occurrence, Occurrence::Multiple);
-        assert_eq!(marks[1].scope_path, "Component.Manufacturer");
+        assert_eq!(marks[1].keyword, "Manufacturer");
         assert_eq!(marks[2].keyword, "Pin");
         assert_eq!(marks[2].occurrence, Occurrence::Once);
     }
@@ -259,10 +233,7 @@ mod tests {
             collector.errors
         );
         assert_eq!(marks[2].keyword, "Resistance_Matrix");
-        assert_eq!(
-            marks[2].scope_path,
-            "Define_Package_Model.Resistance_Matrix"
-        );
+        assert_eq!(marks[2].keyword, "Resistance_Matrix");
     }
 
     #[test]
@@ -280,5 +251,37 @@ mod tests {
             .expect("an unknown-keyword finding");
         assert_eq!(first_error.rule, Rule::UnknownKeyword);
         assert!(first_error.message.contains("Mystery Section"));
+    }
+
+    #[test]
+    fn test_ambiguous_keyword_is_reported_with_candidates() {
+        let tree = vec![section("Pulldown", vec!["0 0"], vec![])];
+        let mut collector = ValidationCollector::new();
+        let marks = mark_keywords(&tree, &mut collector);
+
+        assert!(marks[0].spec.is_none());
+        let finding = collector
+            .errors
+            .first()
+            .expect("an ambiguous-keyword finding");
+        assert_eq!(collector.errors.len(), 1);
+        assert_eq!(finding.rule, Rule::AmbiguousKeyword);
+        assert!(finding.message.contains("Model.Pulldown"));
+        assert!(finding.message.contains("Submodel.Pulldown"));
+    }
+
+    #[test]
+    fn test_keyword_from_an_unrelated_scope_is_unknown() {
+        let tree = vec![section(
+            "Model",
+            vec!["MODEL"],
+            vec![section("Manufacturer", vec!["Acme"], vec![])],
+        )];
+        let mut collector = ValidationCollector::new();
+        let marks = mark_keywords(&tree, &mut collector);
+
+        assert!(marks[1].spec.is_none());
+        assert_eq!(collector.errors.len(), 1);
+        assert_eq!(collector.errors[0].rule, Rule::UnknownKeyword);
     }
 }

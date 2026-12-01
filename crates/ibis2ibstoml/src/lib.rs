@@ -46,12 +46,12 @@ pub mod backend;
 pub mod emitter;
 pub mod frontend;
 pub mod parsed_values;
-pub mod schema;
+mod schema;
 
 pub use parsed_values::{Corner, ParsedField, ParsedTable, ParsedValue, UNMATCHED_LINES_KEY};
 
 pub use backend::{
-    Diagnostic, ParsedNode, Rule, Severity, ValidationReport, semantic_parse,
+    Diagnostic, Occurrence, ParsedNode, Rule, Severity, ValidationReport, semantic_parse,
     semantic_parse_lenient,
 };
 pub use frontend::SectionNode;

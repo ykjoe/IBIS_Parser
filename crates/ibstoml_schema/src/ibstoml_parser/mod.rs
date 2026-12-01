@@ -28,8 +28,6 @@ use std::path::Path;
 
 use toml::{Table, Value};
 
-use crate::ibs_schema::IbisKwParamFormat;
-
 /// Reads `.ibs.toml` text into a table.
 pub fn from_text(text: &str) -> Result<Table, toml::de::Error> {
     toml::from_str(text)
@@ -56,14 +54,15 @@ pub fn at<'a>(table: &'a Table, path: &str) -> Option<&'a Value> {
 /// `None` when the schema does not declare that parameter or the value does not have
 /// the declared shape.
 pub fn typed<'a>(table: &'a Table, path: &str, param: &str) -> Option<ParamValue<'a>> {
-    let declared_format = crate::ibs_schema::embedded_schema().param_format(path, param)?;
+    let schema = crate::ibs_schema::embedded_schema();
+    let param_path = schema.param(&format!("{path}.{param}")).ok()?;
+    let declared_format = schema.value(&param_path)?.as_str()?;
     let value = at(table, &format!("{path}.{param}"))?;
 
     match declared_format {
-        IbisKwParamFormat::Corner => corner_view(value).map(ParamValue::Corner),
-        IbisKwParamFormat::Text | IbisKwParamFormat::Quantity => {
-            value.as_str().map(ParamValue::Text)
-        }
+        "corner" => corner_view(value).map(ParamValue::Corner),
+        "text" | "quantity" => value.as_str().map(ParamValue::Text),
+        _ => None,
     }
 }
 
@@ -109,7 +108,11 @@ fn corner_view(value: &Value) -> Option<Corner<'_>> {
     if data.len() < 3 {
         return None;
     }
-    Some(Corner { typ: &data[0], min: &data[1], max: &data[2] })
+    Some(Corner {
+        typ: &data[0],
+        min: &data[1],
+        max: &data[2],
+    })
 }
 
 #[cfg(test)]
@@ -157,7 +160,10 @@ mod tests {
         let document = reference();
         let pin = at(&document, "Component.Pin.pin").expect("`pin` is present");
         let table = pin.as_table().expect("`pin` is a table");
-        let header = table.get("header").and_then(Value::as_array).expect("header");
+        let header = table
+            .get("header")
+            .and_then(Value::as_array)
+            .expect("header");
         assert_eq!(header.len(), 6);
         assert_eq!(header[0].as_str(), Some("col0"));
         let data = table.get("data").and_then(Value::as_array).expect("data");

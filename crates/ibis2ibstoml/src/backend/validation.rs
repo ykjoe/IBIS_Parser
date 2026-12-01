@@ -49,7 +49,7 @@
 //! a [`ValidationCollector`]; the backend turns that collector into the
 //! [`ValidationReport`] that ends the run.
 
-use crate::schema::SectionSpec;
+use crate::schema::KeywordSpec;
 
 use super::content_parse::ParsedNode;
 use super::pre_process::resolve_spec;
@@ -80,6 +80,7 @@ mod diagnostics {
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum Rule {
         UnknownKeyword,         // Keyword the schema does not know; reported by `pre_process`.
+        AmbiguousKeyword,       // More than one schema keyword matches the supplied name.
         MissingRequiredKeyword, // Child a present keyword must carry, but does not.
         InvalidFormat, // Corner or table value that is not a quantity, or a missing header.
     }
@@ -97,6 +98,7 @@ mod diagnostics {
         pub fn name(self) -> &'static str {
             match self {
                 Rule::UnknownKeyword => "unknown_keyword",
+                Rule::AmbiguousKeyword => "ambiguous_keyword",
                 Rule::MissingRequiredKeyword => "missing_required_keyword",
                 Rule::InvalidFormat => "invalid_format",
             }
@@ -133,6 +135,22 @@ mod diagnostics {
                 Rule::UnknownKeyword,
                 scope,
                 format!("unknown keyword '{keyword}' in scope '{scope}'"),
+            )
+        }
+
+        /// Builds the finding `pre_process` reports for an ambiguous keyword.
+        pub(crate) fn ambiguous_keyword(
+            scope: &str,
+            keyword: &str,
+            candidates: &[String],
+        ) -> Diagnostic {
+            Diagnostic::new(
+                Rule::AmbiguousKeyword,
+                scope,
+                format!(
+                    "keyword '{keyword}' in scope '{scope}' matches multiple schema paths: {}",
+                    candidates.join(", ")
+                ),
             )
         }
     }
@@ -230,7 +248,7 @@ pub(crate) fn validate(parsed: &[ParsedNode], collector: &mut ValidationCollecto
 /// Module-private: the walk is driven by [`validate`] alone.
 fn walk(
     node: &ParsedNode,
-    parent_spec: Option<&'static SectionSpec>,
+    parent_spec: Option<&KeywordSpec>,
     parent_scope: &str,
     collector: &mut ValidationCollector,
 ) {
@@ -241,11 +259,11 @@ fn walk(
         format!("{parent_scope}.{}", node.keyword)
     };
 
-    valid_kw_tree::validate_keyword_tree(node, spec, &scope, collector);
-    valid_param::validate_parameters(node, spec, &scope, collector);
+    valid_kw_tree::validate_keyword_tree(node, spec.as_ref(), &scope, collector);
+    valid_param::validate_parameters(node, spec.as_ref(), &scope, collector);
 
     for child in &node.children {
-        walk(child, spec, &scope, collector);
+        walk(child, spec.as_ref(), &scope, collector);
     }
 }
 
@@ -261,7 +279,7 @@ fn walk(
 /// children findings — this is what keeps the rule from contradicting optional
 /// sections.
 mod valid_kw_tree {
-    use crate::schema::{SectionSpec, normalize_keyword};
+    use crate::schema::{KeywordSpec, normalize_keyword};
 
     use super::{Diagnostic, ParsedNode, Rule, ValidationCollector};
 
@@ -271,19 +289,19 @@ mod valid_kw_tree {
     /// does not know the keyword.
     pub(super) fn validate_keyword_tree(
         node: &ParsedNode,
-        spec: Option<&'static SectionSpec>,
+        spec: Option<&KeywordSpec>,
         scope: &str,
         collector: &mut ValidationCollector,
     ) {
         let Some(spec) = spec else {
             return;
         };
-        for child_spec in &spec.children {
-            if !child_spec.required {
+        for child_spec in spec.children() {
+            if !child_spec.is_required() {
                 continue;
             }
             let present = node.children.iter().any(|child| {
-                normalize_keyword(&child.keyword) == normalize_keyword(&child_spec.name)
+                normalize_keyword(&child.keyword) == normalize_keyword(child_spec.name())
             });
             if present {
                 continue;
@@ -293,7 +311,8 @@ mod valid_kw_tree {
                 scope,
                 format!(
                     "`{}` requires the child section `{}`, which is missing",
-                    spec.name, child_spec.name
+                    spec.name(),
+                    child_spec.name()
                 ),
             ));
         }
@@ -315,7 +334,7 @@ mod valid_param {
     use crate::backend::content_parse::{
         Corner, ParsedNode, ParsedTable, ParsedValue, split_number_unit,
     };
-    use crate::schema::{HeaderFormat, ParamType, SectionFormat, SectionSpec, find_field};
+    use crate::schema::{HeaderFormat, KeywordSpec, ParamType, SectionFormat};
 
     use super::{Diagnostic, Rule, ValidationCollector};
 
@@ -325,7 +344,7 @@ mod valid_param {
     /// does not know the keyword.
     pub(super) fn validate_parameters(
         node: &ParsedNode,
-        spec: Option<&'static SectionSpec>,
+        spec: Option<&KeywordSpec>,
         scope: &str,
         collector: &mut ValidationCollector,
     ) {
@@ -374,14 +393,17 @@ mod valid_param {
     ///
     /// Module-private, a helper of [`validate_parameters`].
     fn validate_table(
-        spec: &'static SectionSpec,
+        spec: &KeywordSpec,
         key: &str,
         table: &ParsedTable,
         scope: &str,
         collector: &mut ValidationCollector,
     ) {
-        let expects_header = spec.header_format == HeaderFormat::TableHeader
-            || matches!(spec.format, SectionFormat::IvTable | SectionFormat::VtTable);
+        let expects_header = spec.header_format() == HeaderFormat::TableHeader
+            || matches!(
+                spec.format(),
+                SectionFormat::IvTable | SectionFormat::VtTable
+            );
         if expects_header && table.header.is_empty() {
             collector.report(Diagnostic::new(
                 Rule::InvalidFormat,
@@ -415,15 +437,19 @@ mod valid_param {
     ///
     /// Module-private, a helper of [`validate_table`]: a curve table is numeric
     /// throughout, while every other table only declares some columns as quantities.
-    fn numeric_columns(spec: &SectionSpec, table: &ParsedTable) -> Vec<usize> {
-        let curve = matches!(spec.format, SectionFormat::IvTable | SectionFormat::VtTable);
+    fn numeric_columns(spec: &KeywordSpec, table: &ParsedTable) -> Vec<usize> {
+        let curve = matches!(
+            spec.format(),
+            SectionFormat::IvTable | SectionFormat::VtTable
+        );
         table
             .header
             .iter()
             .enumerate()
             .filter(|(_, header)| {
                 curve
-                    || find_field(spec, header)
+                    || spec
+                        .parameter(header)
                         .is_some_and(|field| field.param_type != ParamType::Text)
             })
             .map(|(index, _)| index)
@@ -654,16 +680,20 @@ mod tests {
     #[test]
     fn test_curve_cell_that_is_not_numeric_warns() {
         let report = inspect(vec![parsed(
-            "Pulldown",
-            vec![table_field(
-                "pulldown",
-                vec!["Voltage", "I(typ)", "I(min)", "I(max)"],
-                vec![
-                    vec!["0", "0A", "0A", "0A"],
-                    vec!["sweep", "1mA", "1mA", "1mA"],
-                ],
-            )],
+            "Model",
             vec![],
+            vec![parsed(
+                "Pulldown",
+                vec![table_field(
+                    "pulldown",
+                    vec!["Voltage", "I(typ)", "I(min)", "I(max)"],
+                    vec![
+                        vec!["0", "0A", "0A", "0A"],
+                        vec!["sweep", "1mA", "1mA", "1mA"],
+                    ],
+                )],
+                vec![],
+            )],
         )]);
 
         let invalid = finding(&report, Rule::InvalidFormat);

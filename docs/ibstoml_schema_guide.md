@@ -11,7 +11,7 @@ This guide explains the responsibilities, common reading functions, and schema-e
 | `ibs_schema` | Read structural settings that describe IBIS keywords and parameters. | Embedded or caller-provided schema TOML. |
 | `ibstoml_parser` | Read values from a concrete `.ibs.toml` document. | TOML text or file. |
 
-Both surfaces use `toml::Table` directly. They preserve key spelling and declaration order; they do not maintain a duplicate object model.
+Both surfaces use `toml::Table` directly and preserve key spelling and declaration order. The schema crate no longer exposes the former `old/` compatibility model; parser-specific decisions are made by a private, path-based adapter in `ibis2ibstoml`.
 
 ## Structural Rules
 
@@ -56,25 +56,68 @@ Loading functions:
 - `embedded_schema()` returns the schema compiled into the crate.
 - `ibis_schema::from_text(text)` loads schema text.
 - `ibis_schema::from_file(path)` loads schema text from disk.
-- `ibis_schema::content()` returns the raw `toml::Table` view.
 
-Common query functions:
+### Structural Query API
 
-- `value(path)` performs exact, complete schema-path lookup.
-- `keyword(path)` validates a complete keyword path and returns the path; `keyword_table(path)` returns that keyword's raw table.
-- `param(path)` validates a logical parameter path and returns its `__param__` TOML path.
-- `keyword_candidates(candidate)`, `param_candidates(candidate)` and `keyword_param_candidates(keyword, param)` are explicit, ordered candidate searches; they do not affect strict lookup.
-- `keyword_format(path)` returns the declared keyword content format.
-- `header_format(path)` returns the declared header format.
-- `param_format(path, param)` returns a parameter value format.
-- `is_required(path)` reports whether a keyword is required.
-- `is_multiple_keyword(path)` reports whether a keyword may occur more than once.
-- `param_table(path)`, `param_names(path)` and `child_keywords(path)` expose declarations and order.
-- `keyword_level(path)` returns the nesting level.
+The target query surface is intentionally small and composable. The schema TOML remains the source of truth; callers do not need a parallel `SectionSpec` model. `value` is an exact reader, while `keyword` and `param` guess canonical paths from the input rather than validating that the input is already a complete path.
 
-Paths use the full dotted TOML hierarchy. Identify a keyword by its complete parent path; a bare keyword name can be ambiguous when names occur under different parents.
+| Function | Input | Result and contract |
+|----------|-------|---------------------|
+| `embedded_schema()` | — | Returns the process-cached embedded schema. |
+| `ibis_schema::from_text(text)` | Schema TOML text | Returns a caller-owned schema or a TOML deserialization error. |
+| `ibis_schema::from_file(path)` | File path | Returns a caller-owned schema or an I/O error. |
+| `value(path)` | Exact, complete TOML path | Returns `Option<&toml::Value>`. No case folding, separator aliases, partial paths, or implicit keyword search. |
+| `keyword(query_path)` | A complete path, partial path, or keyword name, such as `Package` | Returns `Result<String, PathGuessError>`. A unique guess such as `Component.Package` is `Ok`; no match or multiple guesses is `Err`. |
+| `param(query_path)` | A complete or partial parameter path, or a parameter name, such as `r_pkg` | Returns `Result<String, PathGuessError>`. A unique full parameter TOML path such as `Component.Package.__param__.r_pkg` is `Ok`; no match or multiple guesses is `Err`. |
+| `keyword_children(parent_path)` | `None` for the root, or a keyword path to enumerate | Returns direct child keyword paths in TOML declaration order. An ambiguous parent path returns `MultipleMatches`. |
 
-The format vocabularies are `IbisKeywordFormat`, `IbisKwHeadFormat` and `IbisKwParamFormat`. Unknown paths or format spellings return `None`.
+`keyword` and `param` absorb candidate discovery: separate `keyword_candidates`, `keyword_param_candidates`, and `param_candidates` functions are not part of the target API. Matching normalizes case and treats underscores and whitespace as equivalent. It ranks a complete path above a matching path suffix, and a path suffix above a bare final name; ties preserve schema declaration order. It does not perform typo correction.
+
+The three outcomes are not found, found uniquely, and found multiple. `keyword` and `param` use `Result<String, PathGuessError>`: a unique match is `Ok(path)`; no match is `Err(NotFound)`; multiple matches are `Err(MultipleMatches { candidates })`. `NotFound` has no candidates. `MultipleMatches` carries every matching canonical path in priority order, with the first candidate as the suggested default. Callers may propagate the error when uniqueness is required, or explicitly choose a candidate when they permit multiple matches. The API does not silently turn multiple matches into success.
+
+`value(path)` remains strict and exact. A guessed path can be passed to `value` to read its declaration, but guessing never makes `value` accept partial paths or aliases. Array-of-tables declarations are addressed by their keyword path without an index: `value("Component")` returns the raw array, while traversing through `Component.Pin` selects element zero to reach the nested declaration.
+
+Example composition:
+
+```rust
+use ibstoml_schema::ibs_schema::embedded_schema;
+
+let schema = embedded_schema();
+let keyword = schema
+    .keyword("Package")
+    .expect("a unique keyword path guess");
+let format = schema
+    .value(&format!("{keyword}.__schema__.format"))
+    .and_then(toml::Value::as_str);
+assert_eq!(format, Some("text"));
+
+let parameter = schema
+    .param("Component.Package.r_pkg")
+    .expect("a unique parameter path guess");
+let parameter_type = schema.value(&parameter).and_then(toml::Value::as_str);
+assert_eq!(parameter_type, Some("corner"));
+```
+
+## Parser Dependency Boundary
+
+The converter needs schema facts, but it does not need the compatibility tree model:
+
+| Information | Needed by conversion? | Intended owner / access |
+|-------------|-----------------------|-------------------------|
+| Keyword nesting and full paths | Yes: resolve a keyword in its parent scope and validate required children. | `ibis_schema.toml`, queried by a converter-internal schema adapter. |
+| Single versus repeated occurrence | Yes: preserve output shape. | Query the declaration shape; represent the result with a converter-owned type. |
+| Body format, header shape, parameter names/types/order | Yes: parse source content and columns correctly. | Query the schema path; convert values to parser-internal decisions. |
+| Required child declarations | Yes: validate a present parent. | Enumerate with `keyword_children(Some(parent_path))` and read each child's `__schema__.required` value. |
+| `SectionSpec` tree, `find_*` tree lookups, and cloned `FieldSpec` lists | No: these duplicated the TOML declaration model. | Removed with the `old/` compatibility API. |
+| Parsed values, virtual `File_Header` node, output key conversion | Needed by conversion, but not schema declarations. | Own in `ibis2ibstoml`; `File_Header` is not a literal schema keyword. |
+
+The frontend also consumes schema information: it recognizes file-header entries and derives keyword depth. The frontend and backend now use the same private path-based adapter; backend stages do not carry a recursive `SectionSpec` tree or call compatibility lookups. The virtual `File_Header` node is converter-owned and is derived by filtering root declarations whose `__schema__.format` is `file_header`.
+
+The current fallback for flattened AST nodes can choose the first same-named keyword from the schema. Preserve full parent paths during migration, or handle `PathGuessError::MultipleMatches` explicitly; the converter must not silently treat one candidate as authoritative. Path guessing must not weaken exact `value` lookup.
+
+The removed `old/` module and its crate-root compatibility exports are no longer part of the supported API. `ibis2ibstoml::schema` is private; only converter-owned output types and pipeline APIs are exposed.
+
+The format vocabularies (`IbisKeywordFormat`, `IbisKwHeadFormat`, and `IbisKwParamFormat`) support the current typed convenience helpers; they are not required for the path-based public contract. Unknown paths or format spellings return `None`.
 
 ## Reading a Document
 

@@ -23,7 +23,7 @@
 // syntax_analysis — line classification and block grouping
 //
 // Design constraints:
-//   - The level of a keyword is its depth in `ibis_schema.toml` (`find_level`),
+//   - The level of a keyword is its depth in `ibis_schema.toml` (`keyword_level`),
 //     so adding a section means editing the schema only;
 //   - Grouping is total: it never fails, because every non-header line is
 //     either a comment/continuation line or content;
@@ -46,7 +46,7 @@ mod line_type {
 mod block_grouping {
     use crate::frontend::ast_builder::ParsedBlock;
     use crate::frontend::lexical_analysis::parser;
-    use crate::schema::{find_level, keyword_level, normalize_keyword, TERMINATOR_KEYWORD};
+    use crate::schema::{TERMINATOR_KEYWORD, keyword_level, normalize_keyword};
 
     use super::line_type::is_continuation_line;
 
@@ -124,7 +124,7 @@ mod block_grouping {
     /// Nesting level of a keyword, read from the schema.
     ///
     /// Takes a keyword; returns [`keyword_level::TERMINATOR`] for the `[End]`
-    /// terminator ([`TERMINATOR_KEYWORD`]), the depth [`find_level`] reports when
+    /// terminator ([`TERMINATOR_KEYWORD`]), the depth [`keyword_level`] reports when
     /// the schema tree contains the keyword (top-level sections answer
     /// `keyword_level::ROOT`), and [`keyword_level::SECOND_LEVEL`] otherwise — a
     /// keyword the schema tree does not contain sits directly under the top-level
@@ -133,7 +133,7 @@ mod block_grouping {
         if normalize_keyword(keyword) == TERMINATOR_KEYWORD {
             return keyword_level::TERMINATOR;
         }
-        find_level(keyword).unwrap_or(keyword_level::SECOND_LEVEL)
+        keyword_level(keyword).unwrap_or(keyword_level::SECOND_LEVEL)
     }
 }
 
@@ -160,6 +160,7 @@ mod tests {
         assert_eq!(blocks.len(), 3);
         assert_eq!(blocks[0].keyword, "IBIS ver");
         assert_eq!(blocks[0].content, vec!["2.1".to_string()]);
+        assert_eq!(blocks[0].level, keyword_level::SECOND_LEVEL);
         assert_eq!(blocks[1].keyword, "Component");
         assert_eq!(blocks[1].content, vec!["STM32F103".to_string()]);
         assert_eq!(blocks[2].keyword, "Manufacturer");
@@ -214,7 +215,10 @@ ODT modeled with [Submodel] support
         let blocks = group_lines_to_blocks(ibis_content);
         assert_eq!(blocks.len(), 1);
         assert_eq!(blocks[0].keyword, "Notes");
-        assert_eq!(blocks[0].content, vec!["ODT modeled with [Submodel] support".to_string()]);
+        assert_eq!(
+            blocks[0].content,
+            vec!["ODT modeled with [Submodel] support".to_string()]
+        );
     }
 
     #[test]

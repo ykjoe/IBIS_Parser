@@ -183,11 +183,11 @@ The schema crate exposes two reading surfaces:
 
 This module answers questions about the IBIS schema itself:
 
-- Which keywords exist and at what level.
-- Whether a keyword is a table or a header.
-- Which parameters belong to a keyword.
-- Which parameter and header formats apply.
-- Which types are declared for values.
+- `value(path)` reads one exact TOML declaration value.
+- `keyword(query_path)` and `param(query_path)` guess canonical paths, reporting no match or ambiguity.
+- `keyword_children(parent_path)` enumerates root or direct child keyword paths in declaration order.
+
+The converter adapts these declarations through a private, path-based module. It does not expose a recursive schema model or depend on the retired `old/` compatibility API. Its virtual `File_Header` node is built by filtering top-level declarations marked `file_header`.
 
 ### `ibstoml_parser`: document information
 

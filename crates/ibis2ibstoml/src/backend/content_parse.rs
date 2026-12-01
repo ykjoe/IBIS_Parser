@@ -67,9 +67,7 @@
 //! in [`helper`].
 
 use crate::frontend::SectionNode;
-use crate::schema::{
-    Occurrence, ParamType, SectionFormat, SectionSpec, find_field, normalize_keyword,
-};
+use crate::schema::{KeywordSpec, Occurrence, ParamType, SectionFormat, normalize_keyword};
 
 // The value model lives in `schema` — it says what the specification means — and is
 // re-exported here so the parsing code below, and the historical
@@ -117,17 +115,17 @@ impl ParsedNode {
 
 /// One node of the traversal, with everything its parsing needs.
 struct NodeParser<'a> {
-    node: &'a SectionNode, // AST node whose content is being read.
-    parent_spec: Option<&'static SectionSpec>, // Schema scope of the parent, used for lookup.
-    marks: &'a [KeywordMark], // Preprocess marks, in the shared pre-order.
-    cursor: &'a mut usize, // Position in `marks`; advances in pre-order.
+    node: &'a SectionNode,                // AST node whose content is being read.
+    parent_spec: Option<&'a KeywordSpec>, // Schema scope of the parent, used for lookup.
+    marks: &'a [KeywordMark],             // Preprocess marks, in the shared pre-order.
+    cursor: &'a mut usize,                // Position in `marks`; advances in pre-order.
 }
 
 impl<'a> NodeParser<'a> {
     /// Creates the parser of one AST `node` inside a schema scope.
     fn new(
         node: &'a SectionNode,
-        parent_spec: Option<&'static SectionSpec>,
+        parent_spec: Option<&'a KeywordSpec>,
         marks: &'a [KeywordMark],
         cursor: &'a mut usize,
     ) -> NodeParser<'a> {
@@ -149,25 +147,29 @@ impl<'a> NodeParser<'a> {
             .marks
             .get(*self.cursor)
             .filter(|mark| normalize_keyword(&mark.keyword) == normalized_keyword);
-        let spec = match matching_mark {
+        let (spec, marked_occurrence) = match matching_mark {
             Some(mark) => {
                 *self.cursor += 1;
-                mark.spec
-                    .or_else(|| resolve_spec(&self.node.keyword, self.parent_spec))
+                (
+                    mark.spec
+                        .clone()
+                        .or_else(|| resolve_spec(&self.node.keyword, self.parent_spec)),
+                    Some(mark.occurrence),
+                )
             }
-            None => resolve_spec(&self.node.keyword, self.parent_spec),
+            None => (resolve_spec(&self.node.keyword, self.parent_spec), None),
         };
 
         // ── 2. Content mapping: `__schema__.format` selects the body parser, while a
         //    keyword the schema does not know keeps its lines verbatim ──
         let lines = collect_content_lines(self.node);
-        let fields = match spec {
-            Some(section) if !lines.is_empty() => match section.format {
+        let fields = match spec.as_ref() {
+            Some(section) if !lines.is_empty() => match section.format() {
                 SectionFormat::FileHeader => parse_file_header_body(section, &lines),
                 SectionFormat::Text => parse_text_body(section, &lines),
                 SectionFormat::TextLines => {
                     vec![ParsedField::self_value(
-                        crate::schema::to_snake_key(&section.name).as_str(),
+                        crate::schema::to_snake_key(section.name()).as_str(),
                         ParsedValue::Lines(lines),
                     )]
                 }
@@ -182,12 +184,16 @@ impl<'a> NodeParser<'a> {
         // ── 3. Children: same traversal order, so the shared cursor stays aligned ──
         let mut children: Vec<ParsedNode> = Vec::with_capacity(self.node.children.len());
         for child in &self.node.children {
-            let mut child_parser = NodeParser::new(child, spec, self.marks, &mut *self.cursor);
+            let mut child_parser =
+                NodeParser::new(child, spec.as_ref(), self.marks, &mut *self.cursor);
             children.push(child_parser.parse());
         }
 
-        let (keyword, occurrence) = match spec {
-            Some(section) => (section.name.clone(), section.occurrence.clone()),
+        let (keyword, occurrence) = match spec.as_ref() {
+            Some(section) => (
+                section.name().to_string(),
+                marked_occurrence.unwrap_or_else(|| section.occurrence()),
+            ),
             None => (self.node.keyword.clone(), Occurrence::Once),
         };
 
@@ -210,14 +216,14 @@ impl<'a> NodeParser<'a> {
 /// `__param__` contributes its typed field plus whatever text the param did not
 /// consume, while every other line is kept verbatim so no row information is lost.
 struct ParamCollector<'spec> {
-    spec: &'spec SectionSpec,       // Declared params the collector recognizes.
+    spec: &'spec KeywordSpec,       // Declared params the collector recognizes.
     param_fields: Vec<ParsedField>, // Typed fields of the declared params found so far.
     unmatched_lines: Vec<String>,   // Lines no declaration accounted for, in source order.
 }
 
 impl<'spec> ParamCollector<'spec> {
     /// Creates a collector for the declared params of one section.
-    fn new(spec: &'spec SectionSpec) -> ParamCollector<'spec> {
+    fn new(spec: &'spec KeywordSpec) -> ParamCollector<'spec> {
         ParamCollector {
             spec,
             param_fields: Vec::new(),
@@ -233,7 +239,7 @@ impl<'spec> ParamCollector<'spec> {
             self.unmatched_lines.push(line.to_string());
             return;
         };
-        let Some(field_spec) = find_field(self.spec, &key) else {
+        let Some(field_spec) = self.spec.parameter(&key) else {
             self.unmatched_lines.push(line.to_string());
             return;
         };
@@ -251,7 +257,7 @@ impl<'spec> ParamCollector<'spec> {
         };
         let leftover = tokens[consumed..].join(" ");
         self.param_fields.push(ParsedField {
-            key: field_spec.key.clone(),
+            key: field_spec.key,
             value,
         });
         if !leftover.is_empty() {
@@ -281,7 +287,7 @@ impl<'spec> ParamCollector<'spec> {
 /// # Returns
 ///
 /// * `Vec<ParsedNode>` — The parsed tree, mirroring the AST structure.
-pub fn content_parse(tree: &[SectionNode], marks: &[KeywordMark]) -> Vec<ParsedNode> {
+pub(crate) fn content_parse(tree: &[SectionNode], marks: &[KeywordMark]) -> Vec<ParsedNode> {
     // One shared cursor: the marks are consumed exactly once, in the same pre-order
     // as the traversal below.
     let mut cursor = 0;
@@ -301,7 +307,7 @@ pub fn content_parse(tree: &[SectionNode], marks: &[KeywordMark]) -> Vec<ParsedN
 /// bookkeeping through [`ParamCollector`]; the table-shaped ones go through
 /// [`helper`].
 mod parse_format {
-    use crate::schema::{HeaderFormat, SectionSpec, find_field};
+    use crate::schema::{HeaderFormat, KeywordSpec};
 
     use super::{ParamCollector, ParsedField, ParsedTable, ParsedValue, VT_COLUMN_NAMES};
 
@@ -315,11 +321,11 @@ mod parse_format {
     /// `format = "file_header"` — one entry of the file header (`[IBIS ver] 2.1`).
     ///
     /// Takes the header `spec` and the cleaned `lines`; returns the entry's field.
-    pub(super) fn parse_file_header_body(spec: &SectionSpec, lines: &[String]) -> Vec<ParsedField> {
+    pub(super) fn parse_file_header_body(spec: &KeywordSpec, lines: &[String]) -> Vec<ParsedField> {
         // A multi-line entry (`[Notes] …`) keeps its lines verbatim.
-        if spec.header_format == HeaderFormat::TextLines {
+        if spec.header_format() == HeaderFormat::TextLines {
             return vec![ParsedField::self_value(
-                crate::schema::to_snake_key(&spec.name).as_str(),
+                crate::schema::to_snake_key(spec.name()).as_str(),
                 ParsedValue::Lines(lines.to_vec()),
             )];
         }
@@ -334,7 +340,7 @@ mod parse_format {
 
         let mut fields: Vec<ParsedField> = Vec::new();
         fields.push(ParsedField::self_value(
-            crate::schema::to_snake_key(&spec.name).as_str(),
+            crate::schema::to_snake_key(spec.name()).as_str(),
             ParsedValue::Text(header.to_string()),
         ));
         if !data_lines.is_empty() {
@@ -347,7 +353,7 @@ mod parse_format {
     ///
     /// Takes the `spec` and the cleaned `lines`; returns the keyword's own value plus
     /// every named param found in the text.
-    pub(super) fn parse_text_body(spec: &SectionSpec, lines: &[String]) -> Vec<ParsedField> {
+    pub(super) fn parse_text_body(spec: &KeywordSpec, lines: &[String]) -> Vec<ParsedField> {
         let (header_text, data_lines) = split_header_line(lines);
         let mut collector = ParamCollector::new(spec);
 
@@ -355,7 +361,7 @@ mod parse_format {
         //    (`[Receiver Thresholds] Vth = 0.9V`); when it does not, it stays the
         //    keyword's own value instead of becoming unmatched content ──
         let header_is_param_line = header_text.is_some_and(|header| {
-            split_field_line(header).is_some_and(|(key, _)| find_field(spec, &key).is_some())
+            split_field_line(header).is_some_and(|(key, _)| spec.parameter(&key).is_some())
         });
         if header_is_param_line {
             collector.collect(header_text.expect("the check above implies a keyword line"));
@@ -373,13 +379,13 @@ mod parse_format {
         if let Some(header) = header_text
             && !header_is_param_line
         {
-            let own_value = if spec.fields.is_empty() {
+            let own_value = if spec.parameters().is_empty() {
                 parse_self_value(spec, header)
             } else {
                 ParsedValue::Text(header.to_string())
             };
             fields.push(ParsedField::self_value(
-                crate::schema::to_snake_key(&spec.name).as_str(),
+                crate::schema::to_snake_key(spec.name()).as_str(),
                 own_value,
             ));
         }
@@ -397,7 +403,7 @@ mod parse_format {
     /// the source header row otherwise (an empty header row when neither exists).
     ///
     /// Takes the `spec` and the cleaned `lines`; returns the table field.
-    pub(super) fn parse_table_body(spec: &SectionSpec, lines: &[String]) -> Vec<ParsedField> {
+    pub(super) fn parse_table_body(spec: &KeywordSpec, lines: &[String]) -> Vec<ParsedField> {
         // A row-oriented section whose manual header line leaves the leading identifier
         // column unnamed declares it first in `ibis_schema.toml` as `col0`
         // (`[Pin]`, `[Diff Pin]`, `[Pin Mapping]`, `[Pin EMI]`, …), so the declared
@@ -405,14 +411,14 @@ mod parse_format {
         // `header = "text"` means the keyword line carries the node name instead of
         // column names (`[Model Selector] <name>`): the name becomes a field and the
         // remaining lines stay an ordered list until the schema names them.
-        if spec.header_format == HeaderFormat::Text {
+        if spec.header_format() == HeaderFormat::Text {
             let (keyword_text, body_lines) = split_header_line(lines);
             let mut fields: Vec<ParsedField> = Vec::new();
             if let Some(header) = keyword_text
                 && !header.is_empty()
             {
                 fields.push(ParsedField::self_value(
-                    crate::schema::to_snake_key(&spec.name).as_str(),
+                    crate::schema::to_snake_key(spec.name()).as_str(),
                     ParsedValue::Text(header.to_string()),
                 ));
             }
@@ -429,7 +435,7 @@ mod parse_format {
             data,
         };
         vec![ParsedField::self_value(
-            crate::schema::to_snake_key(&spec.name).as_str(),
+            crate::schema::to_snake_key(spec.name()).as_str(),
             ParsedValue::Table(table),
         )]
     }
@@ -442,7 +448,7 @@ mod parse_format {
     ///
     /// Takes the `spec` and the cleaned `lines`; returns the param fields followed by
     /// the waveform table, keyed by the keyword's own snake key.
-    pub(super) fn parse_vt_table_body(spec: &SectionSpec, lines: &[String]) -> Vec<ParsedField> {
+    pub(super) fn parse_vt_table_body(spec: &KeywordSpec, lines: &[String]) -> Vec<ParsedField> {
         let mut collector = ParamCollector::new(spec);
 
         // ── Fixture params become fields; every other line is a waveform row ──
@@ -460,7 +466,7 @@ mod parse_format {
                 data: waveform_rows.iter().map(|row| split_tokens(row)).collect(),
             };
             fields.push(ParsedField::self_value(
-                crate::schema::to_snake_key(&spec.name).as_str(),
+                crate::schema::to_snake_key(spec.name()).as_str(),
                 ParsedValue::Table(table),
             ));
         }
@@ -478,7 +484,7 @@ mod parse_format {
 /// token at all) never becomes a value, so "missing" is decided once per type here
 /// and the callers only see `Option`.
 mod parse_value {
-    use crate::schema::{HeaderFormat, ParamType, SectionSpec};
+    use crate::schema::{HeaderFormat, KeywordSpec, ParamType};
 
     use super::helper::split_tokens;
     use super::{Corner, ParsedValue};
@@ -623,12 +629,12 @@ mod parse_value {
     /// Takes the `spec` and the keyword-line `header`; returns a corner tuple when the
     /// header holds three quantities (or the schema declares a corner header), and the
     /// header text otherwise.
-    pub(super) fn parse_self_value(spec: &SectionSpec, header: &str) -> ParsedValue {
+    pub(super) fn parse_self_value(spec: &KeywordSpec, header: &str) -> ParsedValue {
         let tokens = split_tokens(header);
         let carries_three_quantities =
             tokens.len() >= 3 && tokens.iter().take(3).all(|token| is_quantity_token(token));
         let looks_like_corner =
-            spec.header_format == HeaderFormat::Corner || carries_three_quantities;
+            spec.header_format() == HeaderFormat::Corner || carries_three_quantities;
         if looks_like_corner {
             ParsedValue::Corner(build_corner(&tokens))
         } else {
@@ -663,7 +669,7 @@ mod parse_value {
 /// traversal code free of string surgery.
 mod helper {
     use crate::frontend::SectionNode;
-    use crate::schema::{HeaderFormat, SectionFormat, SectionSpec, find_field};
+    use crate::schema::{HeaderFormat, KeywordSpec, SectionFormat};
 
     use super::IV_COLUMN_NAMES;
     use super::parse_value::is_quantity_token;
@@ -747,12 +753,16 @@ mod helper {
     /// Takes the `spec` and the cleaned `lines`; returns the column names plus the data
     /// lines.
     pub(super) fn resolve_table_header_and_rows<'a>(
-        spec: &SectionSpec,
+        spec: &KeywordSpec,
         lines: &'a [String],
     ) -> (Vec<String>, &'a [String]) {
-        let declared: Vec<String> = spec.fields.iter().map(|field| field.key.clone()).collect();
+        let declared: Vec<String> = spec
+            .parameters()
+            .into_iter()
+            .map(|field| field.key)
+            .collect();
         let (keyword_text, body_lines) = split_header_line(lines);
-        let expects_column_row = spec.header_format == HeaderFormat::TableHeader;
+        let expects_column_row = spec.header_format() == HeaderFormat::TableHeader;
 
         // ── Rule 2: the keyword line may already name the columns ──
         let mut keyword_row: Option<&str> = None;
@@ -784,7 +794,7 @@ mod helper {
 
         // ── Rule 0: an I-V curve keeps its conventional column names ──
         // ── Rule 1: declared params win over names taken from the text ──
-        let columns = if spec.format == SectionFormat::IvTable {
+        let columns = if spec.format() == SectionFormat::IvTable {
             IV_COLUMN_NAMES
                 .iter()
                 .map(|name| name.to_string())
@@ -811,15 +821,15 @@ mod helper {
     /// as the column-name row, which is all a curve section can offer.
     ///
     /// Takes the `spec` and the candidate `line`; returns `true` for a column-name row.
-    fn is_column_header_row(spec: &SectionSpec, line: &str) -> bool {
+    fn is_column_header_row(spec: &KeywordSpec, line: &str) -> bool {
         let tokens = split_tokens(line);
         if tokens.is_empty() {
             return false;
         }
-        if spec.fields.is_empty() {
+        if spec.parameters().is_empty() {
             return tokens.iter().all(|token| !is_quantity_token(token));
         }
-        tokens.iter().all(|token| find_field(spec, token).is_some())
+        tokens.iter().all(|token| spec.parameter(token).is_some())
     }
 }
 

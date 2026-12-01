@@ -11,7 +11,8 @@
 //!
 //! # Paths
 //!
-//! A path is the TOML path, dot separated, exactly as `ibis_schema.toml` spells it:
+//! `value` reads an exact TOML path. `keyword` and `param` guess canonical paths
+//! from complete paths, partial paths, or final names:
 //!
 //! | Path | Resolves to |
 //! |------|-------------|
@@ -20,30 +21,33 @@
 //! | `"Component.Pin.__param__.R_pin"` | `["Component"][0]["Pin"]["__param__"]["R_pin"]` |
 //! | `"Notes"` | top-level `[Notes]`; file header entries are plain top-level keys |
 //!
-//! Schema paths are exact and complete. Array-of-tables declarations are addressable
-//! without an array index (`"Component"`); `"Component[1]"` is accepted only when an
-//! explicit array element is present. Schema lookup performs no case folding,
-//! separator aliasing, or partial-keyword search. Candidate searches are separate.
+//! A complete path that matches after case/separator normalization resolves uniquely.
+//! Otherwise, guesses use matching path suffixes and then the final name; all matches
+//! are ordered from most to least contextual, with declaration order breaking ties.
+//! Multiple guesses are reported in [`PathGuessError::MultipleMatches`]. Matching
+//! does not correct spelling errors. Array-of-tables declarations are addressable by
+//! their keyword path without an array index (`"Component"`); reading that terminal
+//! path returns the raw array, while walking through it selects element zero.
 //!
 //! # Examples
 //!
 //! ```rust
-//! use ibstoml_schema::ibs_schema::{
-//!     embedded_schema, IbisKeywordFormat, IbisKwHeadFormat, IbisKwParamFormat,
-//! };
+//! use ibstoml_schema::ibs_schema::embedded_schema;
 //!
 //! let settings = embedded_schema();
+//! let keyword = settings.keyword("Component.Pin").expect("one matching keyword");
+//! let format = settings
+//!     .value(&format!("{keyword}.__schema__.format"))
+//!     .and_then(toml::Value::as_str);
+//! assert_eq!(format, Some("table"));
 //!
-//! assert_eq!(settings.keyword_format("Component.Pin"), Some(IbisKeywordFormat::Table));
-//! assert_eq!(settings.header_format("Component.Pin"), Some(IbisKwHeadFormat::TableHeader));
+//! let parameter = settings.param("Component.Pin.R_pin").expect("one matching parameter");
 //! assert_eq!(
-//!     settings.param_format("Component.Pin", "R_pin"),
-//!     Some(IbisKwParamFormat::Quantity)
+//!     settings.value(&parameter).and_then(toml::Value::as_str),
+//!     Some("quantity")
 //! );
-//! assert_eq!(settings.keyword_level("Component.Pin"), 2);
-//! assert_eq!(settings.is_required("Component.Pin"), Some(true));
 //! ```
-
+use std::fmt;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -52,69 +56,42 @@ use std::sync::OnceLock;
 use toml::{Table, Value};
 
 ////////////////////////////////////////////////////////////////////////////
-// # Vocabularies
-//
-////////////////////////////////////////////////////////////////////////////
-
-/// `__schema__.format` — how the content below a keyword is organized.
-///
-/// Plain vocabulary: no `impl`. The spelling → variant mapping lives in
-/// [`ibis_schema::keyword_format`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IbisKeywordFormat {
-    /// A file header entry (`IBIS ver`, `File name`, `Notes`, …).
-    FileHeader,
-    /// A single record; the identifier may go to the header, the rest to params.
-    Text,
-    /// Free text spanning several lines.
-    TextLines,
-    /// Tabular or list-shaped data (row-oriented).
-    Table,
-    /// An I-V curve with the fixed `Voltage / I(typ) / I(min) / I(max)` columns.
-    IvTable,
-    /// A V-t waveform: fixture params followed by the fixed `Time / V(typ) / …` rows.
-    VtTable,
-}
-
-/// `__schema__.header` — how the text right after a keyword is organized.
-///
-/// Plain vocabulary: no `impl`. The spelling → variant mapping lives in
-/// [`ibis_schema::header_format`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IbisKwHeadFormat {
-    /// No text follows the keyword.
-    None,
-    /// A single text / identifier token.
-    Text,
-    /// Free text spanning several lines.
-    TextLines,
-    /// A header row naming the table columns.
-    TableHeader,
-    /// One corner triple (`typ min max`).
-    Corner,
-}
-
-/// The declared value type of one `__param__` entry.
-///
-/// Plain vocabulary: no `impl`. The spelling → variant mapping lives in
-/// [`ibis_schema::param_format`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IbisKwParamFormat {
-    /// Text, enumeration or name.
-    Text,
-    /// A physical quantity carrying its unit (`1.65V`, `10mA`).
-    Quantity,
-    /// A corner triple (`typ min max`).
-    Corner,
-}
-
-////////////////////////////////////////////////////////////////////////////
 // # The settings
 //
 ////////////////////////////////////////////////////////////////////////////
 
 /// The structural source embedded at compile time (byte-identical to `ibis_schema.toml`).
-pub const SCHEMA_SOURCE: &str = include_str!("../ibis_schema.toml");
+const SCHEMA_SOURCE: &str = include_str!("../ibis_schema.toml");
+
+/// Why a schema path guess did not resolve to exactly one path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PathGuessError {
+    /// No declaration matched the supplied path.
+    NotFound,
+    /// More than one declaration matched. Candidates are ordered from most to least
+    /// contextual, with schema declaration order breaking ties.
+    MultipleMatches {
+        /// Every matching canonical path, including the first suggested choice.
+        candidates: Vec<String>,
+    },
+}
+
+impl fmt::Display for PathGuessError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            PathGuessError::NotFound => formatter.write_str("no matching schema path"),
+            PathGuessError::MultipleMatches { candidates } => {
+                write!(
+                    formatter,
+                    "multiple schema paths match: {}",
+                    candidates.join(", ")
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for PathGuessError {}
 
 /// The IBIS structure settings: nothing but the parsed schema document.
 #[allow(non_camel_case_types)]
@@ -150,11 +127,6 @@ impl ibis_schema {
         Self::from_text(&text).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
     }
 
-    /// Returns the whole document, for callers that need a raw view.
-    pub fn content(&self) -> &Table {
-        &self.content
-    }
-
     //==========================================================================
     // # Read Helper Functions
     //
@@ -168,163 +140,63 @@ impl ibis_schema {
         read_value_strict(&self.content, &path.split('.').collect::<Vec<&str>>())
     }
 
-    /// Validates a complete keyword path and returns the declaration path unchanged.
-    pub fn keyword<'a>(&self, path: &'a str) -> Option<&'a str> {
-        self.keyword_table(path).map(|_| path)
-    }
-
-    /// Returns a keyword's own table (metadata keys and child keywords included).
-    pub fn keyword_table(&self, path: &str) -> Option<&Table> {
-        let value = strict_keyword_value(&self.content, path)?;
-        let table = value.as_table()?;
-        table.get("__schema__")?.as_table()?;
-        Some(table)
-    }
-
-    /// Validates a logical parameter path and returns its actual TOML path.
+    /// Guesses a full keyword path from a complete, partial, or bare path.
     ///
-    /// For example, `Component.Pin.R_pin` becomes
+    /// An exact normalized full path resolves directly. Otherwise, all guesses are
+    /// ranked by how many trailing path segments match, with declaration order
+    /// breaking ties. Multiple matches are returned in the error payload.
+    pub fn keyword(&self, query_path: &str) -> Result<String, PathGuessError> {
+        let query = normalize_path(query_path).ok_or(PathGuessError::NotFound)?;
+        let mut guesses = Vec::new();
+        collect_keyword_guesses(&self.content, "", &query, &mut guesses);
+        resolve_path_guesses(guesses)
+    }
+
+    /// Guesses a full parameter TOML path from a complete, partial, or bare path.
+    ///
+    /// `Component.Pin.R_pin` and `Component.Pin.__param__.R_pin` both resolve to
     /// `Component.Pin.__param__.R_pin`.
-    pub fn param(&self, path: &str) -> Option<String> {
-        let (keyword_path, param) = path.rsplit_once('.')?;
-        self.keyword(keyword_path)?;
-        let param_table = self.param_table(keyword_path)?;
-        param_table.get(param)?;
-        Some(format!("{keyword_path}.__param__.{param}"))
-    }
-
-    /// Returns every full keyword path whose final keyword name matches `candidate`.
-    /// Candidate lookup folds case and separators; declaration order is preserved.
-    pub fn keyword_candidates(&self, candidate: &str) -> Vec<String> {
-        let normalized = normalize_candidate(candidate);
-        let mut out = Vec::new();
-        collect_keyword_candidates(&self.content, "", &normalized, &mut out);
-        out
-    }
-
-    /// Returns every full parameter path matching `candidate`, in declaration order.
-    pub fn param_candidates(&self, candidate: &str) -> Vec<String> {
-        let normalized = normalize_candidate(candidate);
-        let mut out = Vec::new();
-        collect_param_candidates(&self.content, "", &normalized, &mut out);
-        out
-    }
-
-    /// Returns parameter paths matching both a keyword candidate and a parameter
-    /// candidate, in declaration order.
     ///
-    /// A keyword candidate without a dot matches the final keyword segment; one
-    /// containing a dot matches the complete keyword path.
-    pub fn keyword_param_candidates(
+    /// An exact normalized full path resolves directly. Otherwise, all guesses are
+    /// ranked by how many trailing path segments match, with declaration order
+    /// breaking ties. Multiple matches are returned in the error payload.
+    pub fn param(&self, query_path: &str) -> Result<String, PathGuessError> {
+        let query = normalize_param_path(query_path).ok_or(PathGuessError::NotFound)?;
+        let mut guesses = Vec::new();
+        collect_param_guesses(&self.content, "", &query, &mut guesses);
+        resolve_path_guesses(guesses)
+    }
+
+    /// Returns direct child keyword paths in schema declaration order.
+    ///
+    /// `None` enumerates top-level keywords. `Some(parent_path)` guesses the parent
+    /// path first, so an ambiguous parent is returned as
+    /// [`PathGuessError::MultipleMatches`].
+    pub fn keyword_children(
         &self,
-        keyword_candidate: &str,
-        param_candidate: &str,
-    ) -> Vec<String> {
-        let normalized_keyword = normalize_candidate(keyword_candidate);
-        let normalized_param = normalize_candidate(param_candidate);
-        let mut out = Vec::new();
-        collect_keyword_param_candidates(
-            &self.content,
-            "",
-            &normalized_keyword,
-            &normalized_param,
-            &mut out,
-        );
-        out
-    }
+        parent_path: Option<&str>,
+    ) -> Result<Vec<String>, PathGuessError> {
+        let (table, prefix) = match parent_path {
+            Some(query_path) => {
+                let path = self.keyword(query_path)?;
+                let value = self.value(&path).ok_or(PathGuessError::NotFound)?;
+                let table = keyword_table(value).ok_or(PathGuessError::NotFound)?;
+                (table, path)
+            }
+            None => (&self.content, String::new()),
+        };
 
-    //==========================================================================
-    //  # Keyword Schema settings
-    //  a keyword include __header__ and __schema__ sub-tables, and may include
-    //  __param__ sub-table
-    //==========================================================================
-
-    /// `__schema__.format` of a keyword.
-    ///
-    /// Unrecognized spellings answer `None`, so a schema typo never turns into a
-    /// silently wrong variant.
-    pub fn keyword_format(&self, path: &str) -> Option<IbisKeywordFormat> {
-        match self.value(&format!("{path}.__schema__.format"))?.as_str()? {
-            "file_header" => Some(IbisKeywordFormat::FileHeader),
-            "text" => Some(IbisKeywordFormat::Text),
-            "textlines" => Some(IbisKeywordFormat::TextLines),
-            "table" => Some(IbisKeywordFormat::Table),
-            "IV-table" => Some(IbisKeywordFormat::IvTable),
-            "VT-table" => Some(IbisKeywordFormat::VtTable),
-            _ => None,
-        }
-    }
-
-    /// `__schema__.required` of a keyword.
-    pub fn is_required(&self, path: &str) -> Option<bool> {
-        self.value(&format!("{path}.__schema__.required"))?
-            .as_bool()
-    }
-
-    /// `__schema__.header` of a keyword.
-    pub fn header_format(&self, path: &str) -> Option<IbisKwHeadFormat> {
-        match self.value(&format!("{path}.__schema__.header"))?.as_str()? {
-            "none" => Some(IbisKwHeadFormat::None),
-            "text" => Some(IbisKwHeadFormat::Text),
-            "textlines" => Some(IbisKwHeadFormat::TextLines),
-            "table_header" => Some(IbisKwHeadFormat::TableHeader),
-            "corner" => Some(IbisKwHeadFormat::Corner),
-            _ => None,
-        }
-    }
-
-    /// Whether the keyword is `[[X]]` (multiple) rather than `[X]` (single).
-    pub fn is_multiple_keyword(&self, path: &str) -> Option<bool> {
-        let trimmed = path.trim();
-        if trimmed.is_empty() {
-            return None;
-        }
-        let value = strict_raw_value(&self.content, &trimmed.split('.').collect::<Vec<&str>>())?;
-        Some(matches!(value, Value::Array(_)))
-    }
-
-    /// The child keywords of a keyword, in declaration order.
-    pub fn child_keywords(&self, path: &str) -> Option<Vec<&str>> {
-        Some(
-            self.keyword_table(path)?
-                .keys()
-                .map(String::as_str)
-                .filter(|key| !key.starts_with("__"))
-                .collect(),
-        )
-    }
-
-    /// The keyword depth: one segment per level (`"Component"` → 1, `"Component.Pin"` → 2).
-    pub fn keyword_level(&self, path: &str) -> usize {
-        path.split('.').count()
-    }
-
-    //==========================================================================
-    // # Param settings
-    //
-    //==========================================================================
-    /// The `__param__` sub-table of a keyword, in declaration order.
-    pub fn param_table(&self, path: &str) -> Option<&Table> {
-        self.value(&format!("{path}.__param__"))?.as_table()
-    }
-
-    /// The declared parameter names, in declaration order (which is the column order).
-    pub fn param_names(&self, path: &str) -> Option<Vec<&str>> {
-        self.param_table(path)
-            .map(|table| table.keys().map(String::as_str).collect())
-    }
-
-    /// The declared type of one parameter.
-    ///
-    /// Unrecognized spellings answer `None`; a parameter the schema does not declare
-    /// answers `None` too.
-    pub fn param_format(&self, path: &str, param: &str) -> Option<IbisKwParamFormat> {
-        match read_table_key(self.param_table(path)?, param)?.as_str()? {
-            "text" => Some(IbisKwParamFormat::Text),
-            "quantity" => Some(IbisKwParamFormat::Quantity),
-            "corner" => Some(IbisKwParamFormat::Corner),
-            _ => None,
-        }
+        Ok(table
+            .keys()
+            .filter(|key| !key.starts_with("__"))
+            .map(|key| {
+                if prefix.is_empty() {
+                    key.clone()
+                } else {
+                    format!("{prefix}.{key}")
+                }
+            })
+            .collect())
     }
 }
 
@@ -396,6 +268,9 @@ fn read_value_strict<'a>(root: &'a Table, segments: &[&str]) -> Option<&'a Value
         return None;
     }
     let found = root.get(name)?;
+    if rest.is_empty() && explicit_index.is_none() {
+        return Some(found);
+    }
     let value = match found {
         Value::Array(items) => {
             let index = explicit_index.unwrap_or(0);
@@ -415,61 +290,79 @@ fn read_value_strict<'a>(root: &'a Table, segments: &[&str]) -> Option<&'a Value
     }
 }
 
-fn strict_keyword_value<'a>(root: &'a Table, path: &str) -> Option<&'a Value> {
-    read_value_strict(root, &path.split('.').collect::<Vec<&str>>())
+#[derive(Debug)]
+struct RankedPath {
+    path: String,
+    matching_segments: usize,
+    exact: bool,
 }
 
-fn strict_raw_value<'a>(root: &'a Table, segments: &[&str]) -> Option<&'a Value> {
-    let (segment, rest) = segments.split_first()?;
-    let found = root.get(*segment)?;
-    if rest.is_empty() {
-        Some(found)
-    } else {
-        match found {
-            Value::Table(table) => strict_raw_value(table, rest),
-            Value::Array(items) => strict_raw_value(items.first()?.as_table()?, rest),
-            _ => None,
-        }
+fn resolve_path_guesses(mut guesses: Vec<RankedPath>) -> Result<String, PathGuessError> {
+    let exact_matches: Vec<String> = guesses
+        .iter()
+        .filter(|guess| guess.exact)
+        .map(|guess| guess.path.clone())
+        .collect();
+    if !exact_matches.is_empty() {
+        return resolve_candidates(exact_matches);
+    }
+
+    guesses.sort_by_key(|guess| std::cmp::Reverse(guess.matching_segments));
+    let candidates = guesses.into_iter().map(|guess| guess.path).collect();
+    resolve_candidates(candidates)
+}
+
+fn resolve_candidates(candidates: Vec<String>) -> Result<String, PathGuessError> {
+    match candidates.as_slice() {
+        [] => Err(PathGuessError::NotFound),
+        [candidate] => Ok(candidate.clone()),
+        _ => Err(PathGuessError::MultipleMatches { candidates }),
     }
 }
 
-fn normalize_candidate(text: &str) -> String {
-    normalize_key(text)
+fn normalize_path(path: &str) -> Option<Vec<String>> {
+    let trimmed_path = path.trim();
+    if trimmed_path.is_empty() {
+        return None;
+    }
+    let segments: Vec<String> = trimmed_path.split('.').map(normalize_key).collect();
+    segments
+        .iter()
+        .all(|segment| !segment.is_empty())
+        .then_some(segments)
 }
 
-fn collect_keyword_candidates(root: &Table, prefix: &str, candidate: &str, out: &mut Vec<String>) {
-    for (key, value) in root {
-        if key.starts_with("__") {
-            continue;
-        }
-        let path = if prefix.is_empty() {
-            key.clone()
-        } else {
-            format!("{prefix}.{key}")
-        };
-        let table = match value {
-            Value::Table(table) => Some(table),
-            Value::Array(items) => items.first().and_then(Value::as_table),
-            _ => None,
-        };
-        let Some(table) = table else { continue };
-        if normalize_candidate(key) == *candidate {
-            out.push(path.clone());
-        }
-        collect_keyword_candidates(table, &path, candidate, out);
+fn normalize_param_path(path: &str) -> Option<Vec<String>> {
+    let mut segments = normalize_path(path)?;
+    if segments.len() >= 2 && segments[segments.len() - 2] == "__param__" {
+        segments.remove(segments.len() - 2);
+    }
+    Some(segments)
+}
+
+fn keyword_table(value: &Value) -> Option<&Table> {
+    match value {
+        Value::Table(table) => Some(table),
+        Value::Array(items) => items.first()?.as_table(),
+        _ => None,
     }
 }
 
-fn collect_param_candidates(root: &Table, prefix: &str, candidate: &str, out: &mut Vec<String>) {
-    collect_keyword_candidates_inner(root, prefix, candidate, out);
+fn matching_suffix_segments(query: &[String], candidate: &[String]) -> usize {
+    let max_segments = query.len().min(candidate.len());
+    (1..=max_segments)
+        .rev()
+        .find(|segment_count| {
+            query[query.len() - segment_count..] == candidate[candidate.len() - segment_count..]
+        })
+        .unwrap_or(0)
 }
 
-fn collect_keyword_param_candidates(
+fn collect_keyword_guesses(
     root: &Table,
     prefix: &str,
-    keyword_candidate: &str,
-    param_candidate: &str,
-    out: &mut Vec<String>,
+    query: &[String],
+    out: &mut Vec<RankedPath>,
 ) {
     for (key, value) in root {
         if key.starts_with("__") {
@@ -486,32 +379,22 @@ fn collect_keyword_param_candidates(
             _ => None,
         };
         let Some(table) = table else { continue };
-
-        let keyword_matches = if keyword_candidate.contains('.') {
-            normalize_candidate(&path) == keyword_candidate
-        } else {
-            normalize_candidate(key) == keyword_candidate
+        let Some(normalized_path) = normalize_path(&path) else {
+            continue;
         };
-        if keyword_matches
-            && let Some(param_table) = table.get("__param__").and_then(Value::as_table)
-        {
-            for param in param_table.keys() {
-                if normalize_candidate(param) == param_candidate {
-                    out.push(format!("{path}.__param__.{param}"));
-                }
-            }
+        let matching_segments = matching_suffix_segments(query, &normalized_path);
+        if matching_segments > 0 {
+            out.push(RankedPath {
+                exact: normalized_path == query,
+                path: path.clone(),
+                matching_segments,
+            });
         }
-
-        collect_keyword_param_candidates(table, &path, keyword_candidate, param_candidate, out);
+        collect_keyword_guesses(table, &path, query, out);
     }
 }
 
-fn collect_keyword_candidates_inner(
-    root: &Table,
-    prefix: &str,
-    candidate: &str,
-    out: &mut Vec<String>,
-) {
+fn collect_param_guesses(root: &Table, prefix: &str, query: &[String], out: &mut Vec<RankedPath>) {
     for (key, value) in root {
         if key.starts_with("__") {
             continue;
@@ -527,14 +410,25 @@ fn collect_keyword_candidates_inner(
             _ => None,
         };
         let Some(table) = table else { continue };
+
         if let Some(param_table) = table.get("__param__").and_then(Value::as_table) {
             for param in param_table.keys() {
-                if normalize_candidate(param) == *candidate {
-                    out.push(format!("{path}.__param__.{param}"));
+                let logical_path = format!("{path}.{param}");
+                let Some(normalized_path) = normalize_path(&logical_path) else {
+                    continue;
+                };
+                let matching_segments = matching_suffix_segments(query, &normalized_path);
+                if matching_segments > 0 {
+                    out.push(RankedPath {
+                        exact: normalized_path == query,
+                        path: format!("{path}.__param__.{param}"),
+                        matching_segments,
+                    });
                 }
             }
         }
-        collect_keyword_candidates_inner(table, &path, candidate, out);
+
+        collect_param_guesses(table, &path, query, out);
     }
 }
 
@@ -598,8 +492,8 @@ mod tests {
     #[test]
     fn test_embedded_schema_is_a_plain_table() {
         let settings = embedded_schema();
-        assert!(settings.content().contains_key("Component"));
-        assert!(settings.content().contains_key("Notes"));
+        assert!(settings.content.contains_key("Component"));
+        assert!(settings.content.contains_key("Notes"));
         assert!(ibis_schema::from_text(SCHEMA_SOURCE).is_ok());
     }
 
@@ -621,7 +515,7 @@ mod tests {
         );
 
         // A `[[X]]` segment takes element zero without an explicit index.
-        assert!(settings.value("Component").is_some());
+        assert!(settings.value("Component").is_some_and(Value::is_array));
         assert!(settings.value("Component[0]").is_some());
         assert!(settings.value("Component.Pin.Nope").is_none());
     }
@@ -631,47 +525,69 @@ mod tests {
         let settings = embedded_schema();
 
         assert_eq!(
-            settings.keyword_format("Component.Pin"),
-            Some(IbisKeywordFormat::Table)
+            settings
+                .value("Component.Pin.__schema__.format")
+                .and_then(Value::as_str),
+            Some("table")
         );
         assert_eq!(
-            settings.header_format("Component.Pin"),
-            Some(IbisKwHeadFormat::TableHeader)
+            settings
+                .value("Component.Pin.__schema__.header")
+                .and_then(Value::as_str),
+            Some("table_header")
         );
-        assert_eq!(settings.is_required("Component.Pin"), Some(true));
-        assert_eq!(settings.is_multiple_keyword("Component.Pin"), Some(false));
-        assert_eq!(settings.is_multiple_keyword("Component"), Some(true));
-        assert_eq!(settings.keyword_level("Component.Pin"), 2);
+        assert_eq!(
+            settings
+                .value("Component.Pin.__schema__.required")
+                .and_then(Value::as_bool),
+            Some(true)
+        );
+        assert!(settings.value("Component.Pin").is_some_and(Value::is_table));
+        assert!(settings.value("Component").is_some_and(Value::is_array));
 
+        let parameters = settings
+            .value("Component.Pin.__param__")
+            .and_then(Value::as_table)
+            .expect("Component.Pin declares a parameter table");
         assert_eq!(
-            settings.param_names("Component.Pin"),
-            Some(vec![
+            parameters.keys().map(String::as_str).collect::<Vec<_>>(),
+            [
                 "col0",
                 "signal_name",
                 "model_name",
                 "R_pin",
                 "L_pin",
                 "C_pin"
-            ])
+            ]
         );
-        assert_eq!(settings.child_keywords("Component.Pin"), Some(Vec::new()));
         assert_eq!(
-            settings.param_format("Component.Pin", "R_pin"),
-            Some(IbisKwParamFormat::Quantity)
+            settings
+                .value("Component.Pin.__param__.R_pin")
+                .and_then(Value::as_str),
+            Some("quantity")
         );
-        assert_eq!(settings.param_format("Component.Pin", "nope"), None);
+        assert!(
+            settings
+                .value("Component.Pin")
+                .and_then(Value::as_table)
+                .is_some_and(|table| table.keys().all(|key| key.starts_with("__")))
+        );
     }
 
     #[test]
     fn test_parameter_names_keep_their_symbols() {
         let settings = embedded_schema();
         assert_eq!(
-            settings.param_format("Model.Ramp", "dv/dt_r"),
-            Some(IbisKwParamFormat::Corner)
+            settings
+                .value("Model.Ramp.__param__.dv/dt_r")
+                .and_then(Value::as_str),
+            Some("corner")
         );
         assert_eq!(
-            settings.param_format("Model.Model_Spec", "vinh+"),
-            Some(IbisKwParamFormat::Corner)
+            settings
+                .value("Model.Model_Spec.__param__.vinh+")
+                .and_then(Value::as_str),
+            Some("corner")
         );
     }
 
@@ -679,25 +595,39 @@ mod tests {
     fn test_schema_paths_are_not_case_folded_or_alias_matched() {
         let settings = embedded_schema();
         assert_eq!(
-            settings.keyword_format("Component.Pin"),
-            Some(IbisKeywordFormat::Table)
+            settings
+                .value("Component.Pin.__schema__.format")
+                .and_then(Value::as_str),
+            Some("table")
         );
         assert_eq!(settings.value("component.pin"), None);
         assert_eq!(settings.value("Component_Pin"), None);
         assert_eq!(settings.value("Pin"), None);
+        assert_eq!(
+            settings.keyword("component.pin").as_deref(),
+            Ok("Component.Pin")
+        );
     }
 
     #[test]
-    fn test_keyword_and_param_validation_are_composable() {
+    fn test_keyword_and_param_guesses_are_composable() {
         let settings = embedded_schema();
-        assert_eq!(settings.keyword("Component.Pin"), Some("Component.Pin"));
-        assert_eq!(settings.keyword("Pin"), None);
-        assert_eq!(settings.keyword("Component.__schema__"), None);
+        assert_eq!(
+            settings.keyword("Component.Pin").as_deref(),
+            Ok("Component.Pin")
+        );
+        assert_eq!(
+            settings.keyword("component.pin").as_deref(),
+            Ok("Component.Pin")
+        );
         assert_eq!(
             settings.param("Component.Pin.R_pin"),
-            Some("Component.Pin.__param__.R_pin".to_string())
+            Ok("Component.Pin.__param__.R_pin".to_string())
         );
-        assert_eq!(settings.param("Component.Pin.nope"), None);
+        assert_eq!(
+            settings.param("Component.Pin.__param__.R_pin"),
+            Ok("Component.Pin.__param__.R_pin".to_string())
+        );
         assert_eq!(
             settings
                 .value(&settings.param("Component.Pin.R_pin").unwrap())
@@ -707,38 +637,113 @@ mod tests {
     }
 
     #[test]
-    fn test_candidate_searches_are_separate_and_ordered() {
+    fn test_bare_keyword_and_parameter_guesses_report_all_matches() {
         let settings = embedded_schema();
-        let pins = settings.keyword_candidates("Pin");
-        assert!(!pins.is_empty());
-        assert!(
-            pins.iter()
-                .all(|path| path.ends_with(".Pin") || path == "Pin")
+        let Err(PathGuessError::MultipleMatches {
+            candidates: pulldowns,
+        }) = settings.keyword("Pulldown")
+        else {
+            panic!("bare `Pulldown` should produce multiple schema paths");
+        };
+        assert_eq!(
+            pulldowns,
+            vec![
+                "Model.Pulldown".to_string(),
+                "Submodel.Pulldown".to_string(),
+                "Test_Load.Pulldown".to_string(),
+            ]
         );
         assert_eq!(
-            settings
-                .param_candidates("R_pin")
-                .first()
-                .map(String::as_str),
-            Some("Component.Pin.__param__.R_pin")
+            settings.param("R_pin"),
+            Ok("Component.Pin.__param__.R_pin".to_string())
+        );
+    }
+
+    #[test]
+    fn test_guesses_report_no_match_and_rank_more_context_first() {
+        let settings = ibis_schema::from_text(
+            r#"
+[Alpha]
+[Alpha.Package]
+__schema__ = { required = false, format = "text", header = "none" }
+[Alpha.Package.__param__]
+r_pkg = "quantity"
+
+[Beta]
+[Beta.Package]
+__schema__ = { required = false, format = "text", header = "none" }
+[Beta.Package.__param__]
+r_pkg = "corner"
+"#,
+        )
+        .expect("valid schema TOML");
+
+        assert_eq!(
+            settings.keyword("Alpha.Package").as_deref(),
+            Ok("Alpha.Package")
         );
         assert_eq!(
-            settings.keyword_param_candidates("Package", "r_pkg"),
-            vec!["Component.Package.__param__.r_pkg"]
+            settings.param("Alpha.Package.R_pkg"),
+            Ok("Alpha.Package.__param__.r_pkg".to_string())
+        );
+        assert_eq!(settings.keyword("missing"), Err(PathGuessError::NotFound));
+        assert_eq!(
+            settings.param("Package.missing"),
+            Err(PathGuessError::NotFound)
+        );
+
+        assert_eq!(
+            settings.keyword("Package"),
+            Err(PathGuessError::MultipleMatches {
+                candidates: vec!["Alpha.Package".to_string(), "Beta.Package".to_string()],
+            })
         );
         assert_eq!(
-            settings.keyword_param_candidates("Component.Package", "R_pkg"),
-            vec!["Component.Package.__param__.r_pkg"]
+            settings.param("Package.r_pkg"),
+            Err(PathGuessError::MultipleMatches {
+                candidates: vec![
+                    "Alpha.Package.__param__.r_pkg".to_string(),
+                    "Beta.Package.__param__.r_pkg".to_string(),
+                ],
+            })
+        );
+        assert_eq!(
+            settings.keyword_children(Some("Package")),
+            Err(PathGuessError::MultipleMatches {
+                candidates: vec!["Alpha.Package".to_string(), "Beta.Package".to_string()],
+            })
+        );
+    }
+
+    #[test]
+    fn test_keyword_children_enumerate_root_and_direct_children_in_order() {
+        let settings = embedded_schema();
+        let roots = settings
+            .keyword_children(None)
+            .expect("top-level declarations are enumerable");
+        assert!(roots.contains(&"Component".to_string()));
+        assert!(roots.contains(&"Notes".to_string()));
+
+        let component_children = settings
+            .keyword_children(Some("Component"))
+            .expect("Component has a unique path");
+        assert_eq!(
+            &component_children[..3],
+            [
+                "Component.Manufacturer",
+                "Component.Package",
+                "Component.Pin"
+            ]
+        );
+        assert_eq!(
+            settings.keyword_children(Some("No such parent")),
+            Err(PathGuessError::NotFound)
         );
     }
 
     #[test]
     fn test_header_is_under_schema_metadata() {
         let settings = embedded_schema();
-        assert_eq!(
-            settings.header_format("Component.Pin"),
-            Some(IbisKwHeadFormat::TableHeader)
-        );
         assert_eq!(
             settings
                 .value("Component.Pin.__schema__.header")
@@ -749,26 +754,24 @@ mod tests {
     }
 
     #[test]
-    fn test_a_bare_keyword_name_is_not_searched() {
+    fn test_bare_keyword_guess_reports_ambiguity() {
         let settings = embedded_schema();
 
-        // Ambiguous names need their full path: a name alone identifies nothing.
-        assert_eq!(settings.keyword_format("Pin"), None);
-        assert_eq!(settings.keyword_format("Pin Mapping"), None);
-        assert_eq!(settings.keyword_format("Pulldown"), None);
-
-        // Full paths answer, and each scope keeps its own section.
+        let Err(PathGuessError::MultipleMatches { candidates }) = settings.keyword("Pulldown")
+        else {
+            panic!("bare `Pulldown` should be ambiguous");
+        };
         assert_eq!(
-            settings.keyword_format("Component.Pin_Mapping"),
-            Some(IbisKeywordFormat::Table)
+            candidates,
+            vec![
+                "Model.Pulldown".to_string(),
+                "Submodel.Pulldown".to_string(),
+                "Test_Load.Pulldown".to_string(),
+            ]
         );
         assert_eq!(
-            settings.keyword_format("Model.Pulldown"),
-            Some(IbisKeywordFormat::IvTable)
-        );
-        assert_eq!(
-            settings.keyword_format("Submodel.Pulldown"),
-            Some(IbisKeywordFormat::IvTable)
+            settings.keyword("Model.Pulldown").as_deref(),
+            Ok("Model.Pulldown")
         );
     }
 
@@ -787,15 +790,21 @@ mod tests {
             "Copyright",
         ];
         for keyword in expected {
+            let path = settings
+                .keyword(keyword)
+                .expect("one matching header keyword");
             assert_eq!(
-                settings.keyword_format(keyword),
-                Some(IbisKeywordFormat::FileHeader)
+                settings
+                    .value(&format!("{path}.__schema__.format"))
+                    .and_then(Value::as_str),
+                Some("file_header")
             );
-            assert_eq!(settings.keyword_level(keyword), 1);
         }
         assert_eq!(
-            settings.keyword_format("Component"),
-            Some(IbisKeywordFormat::Text)
+            settings
+                .value("Component.__schema__.format")
+                .and_then(Value::as_str),
+            Some("text")
         );
     }
 
@@ -803,20 +812,29 @@ mod tests {
     fn test_every_section_declares_known_metadata() {
         let settings = embedded_schema();
         let mut sections: Vec<(String, &Table)> = Vec::new();
-        collect_sections(settings.content(), "", &mut sections);
+        collect_sections(&settings.content, "", &mut sections);
         assert!(sections.len() > 60, "the schema must expose every section");
 
         for (path, _) in &sections {
             assert!(
-                settings.keyword_format(path).is_some(),
+                settings
+                    .value(&format!("{path}.__schema__.format"))
+                    .and_then(Value::as_str)
+                    .is_some(),
                 "`{path}` has no known format"
             );
             assert!(
-                settings.header_format(path).is_some(),
+                settings
+                    .value(&format!("{path}.__schema__.header"))
+                    .and_then(Value::as_str)
+                    .is_some(),
                 "`{path}` has no known header format"
             );
             assert!(
-                settings.is_required(path).is_some(),
+                settings
+                    .value(&format!("{path}.__schema__.required"))
+                    .and_then(Value::as_bool)
+                    .is_some(),
                 "`{path}` has no required flag"
             );
         }
@@ -826,35 +844,29 @@ mod tests {
     fn test_every_declared_param_format_is_known() {
         let settings = embedded_schema();
         let mut sections: Vec<(String, &Table)> = Vec::new();
-        collect_sections(settings.content(), "", &mut sections);
+        collect_sections(&settings.content, "", &mut sections);
 
         for (path, _) in &sections {
-            let Some(names) = settings.param_names(path) else {
+            let Some(parameters) = settings
+                .value(&format!("{path}.__param__"))
+                .and_then(Value::as_table)
+            else {
                 continue;
             };
-            for param in names {
+            for (param, value) in parameters {
                 assert!(
-                    settings.param_format(path, param).is_some(),
+                    matches!(value.as_str(), Some("text" | "quantity" | "corner")),
                     "`{path}.{param}` has no known format"
+                );
+                assert!(
+                    settings
+                        .param(&format!("{path}.{param}"))
+                        .is_ok_and(
+                            |parameter_path| parameter_path == format!("{path}.__param__.{param}")
+                        ),
+                    "`{path}.{param}` does not resolve to its declaration"
                 );
             }
         }
-    }
-
-    #[test]
-    fn test_unknown_spellings_answer_none() {
-        let settings = ibis_schema::from_text(
-            r#"
-[Weird]
-__schema__ = {required = false, format = "iv-table"}
-__header__ = {format = "table"}
-__param__  = {amount = "float"}
-"#,
-        )
-        .expect("valid TOML");
-
-        assert_eq!(settings.keyword_format("Weird"), None);
-        assert_eq!(settings.header_format("Weird"), None);
-        assert_eq!(settings.param_format("Weird", "amount"), None);
     }
 }
